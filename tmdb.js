@@ -91,7 +91,7 @@ async function resolveBlockedKeywordIds(apiKey, terms) {
 
 async function discoverMovies(apiKey, {
   genres, originCountry, page = 1, extraGenre, withoutGenres, withoutKeywords,
-  certLte, sort = 'popularity.desc'
+  certLte, sort = 'popularity.desc', voteCountGte = 20
 }) {
   const genreList = extraGenre ? `${genres},${extraGenre}` : genres;
   return tmdbGet(apiKey, '/discover/movie', {
@@ -102,14 +102,15 @@ async function discoverMovies(apiKey, {
     certification_country: certLte ? 'FR' : undefined,
     'certification.lte': certLte,
     sort_by: sort,
-    'vote_count.gte': 20,
+    'vote_count.gte': voteCountGte,
     include_adult: false,
     page
   });
 }
 
 async function discoverTV(apiKey, {
-  genres, originCountry, page = 1, extraGenre, withoutGenres, withoutKeywords, sort = 'popularity.desc'
+  genres, originCountry, page = 1, extraGenre, withoutGenres, withoutKeywords,
+  sort = 'popularity.desc', voteCountGte = 20
 }) {
   const genreList = extraGenre ? `${genres},${extraGenre}` : genres;
   return tmdbGet(apiKey, '/discover/tv', {
@@ -118,10 +119,19 @@ async function discoverTV(apiKey, {
     without_keywords: withoutKeywords,
     with_origin_country: originCountry,
     sort_by: sort,
-    'vote_count.gte': 20,
+    'vote_count.gte': voteCountGte,
     include_adult: false,
     page
   });
+}
+
+// Liste TMDB personnalisée créée à la main par le parent (themoviedb.org/list/...).
+// ⚠️ Limite de l'API v3 (celle qui ne demande qu'une clé, sans OAuth) : les listes
+// simples ne contiennent que des FILMS, pas de séries. C'est documenté côté page de
+// configuration. Aucun filtre de genre n'est appliqué ici (sélection 100% manuelle du
+// parent) — seuls les garde-fous mots-clés/titre restent actifs en défense en profondeur.
+async function getCustomList(apiKey, listId, page = 1) {
+  return tmdbGet(apiKey, `/list/${listId}`, { page });
 }
 
 async function searchMovies(apiKey, query, page = 1) {
@@ -192,6 +202,7 @@ module.exports = {
   resolveBlockedKeywordIds,
   resolveBlockedKeywordIdSet,
   getItemKeywordIds,
+  getCustomList,
   discoverMovies,
   discoverTV,
   searchMovies,

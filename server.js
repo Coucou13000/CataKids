@@ -4,7 +4,10 @@ const cors = require('cors');
 const path = require('path');
 
 const tmdb = require('./tmdb');
-const { CATALOGS, AGE_BANDS, BLOCKED_KEYWORD_TERMS, getAgeBand } = require('./catalogs');
+const {
+  CATALOGS, AGE_BANDS, BLOCKED_KEYWORD_TERMS, SORT_OPTIONS, CUSTOM_LIST_CATALOG,
+  getAgeBand, getSortOption
+} = require('./catalogs');
 const { encodeConfig, decodeConfig } = require('./config');
 
 const app = express();
@@ -24,11 +27,22 @@ app.get('/configure', (req, res) => {
 // Petite API utilitaire utilisée par la page de configuration (JS front)
 // pour construire le lien final sans exposer de logique métier côté client.
 app.get('/api/build-link', (req, res) => {
-  const { key, age } = req.query;
+  const { key, age, noSearch, excludedIds, listId } = req.query;
   if (!key || !age || !AGE_BANDS[age]) {
     return res.status(400).json({ error: 'Paramètres manquants ou invalides.' });
   }
-  const configStr = encodeConfig({ k: key, a: age });
+  const parsedExcluded = (excludedIds || '')
+    .split(',')
+    .map(s => parseInt(s.trim(), 10))
+    .filter(n => !Number.isNaN(n));
+
+  const configStr = encodeConfig({
+    k: key,
+    a: age,
+    s: noSearch === '1',
+    x: parsedExcluded,
+    l: (listId || '').trim()
+  });
   const base = `${req.protocol}://${req.get('host')}`;
   const manifestUrl = `${base}/${configStr}/manifest.json`;
   const stremioLink = manifestUrl.replace(/^https?:\/\//, 'stremio://');
@@ -70,19 +84,35 @@ app.get('/:config/manifest.json', (req, res) => {
 
   const manifest = {
     ...baseManifest(),
-    name: `Collection Enfants (TMDB) — ${band.label}`,
-    description: `Films, séries et animés pour enfants (${band.range}) — en français, avec les bonnes affiches TMDB.`,
+    name: `Collection Enfants (TMDB) — ${band.label}${cfg.noSearch ? ' 🔒' : ''}`,
+    description: cfg.noSearch
+      ? `Films, séries et animés pour enfants (${band.range}) — en français, avec les bonnes affiches TMDB. Mode strict : recherche libre désactivée, navigation par catalogues uniquement.`
+      : `Films, séries et animés pour enfants (${band.range}) — en français, avec les bonnes affiches TMDB.`,
     behaviorHints: { configurable: true, configurationRequired: false },
-    catalogs: CATALOGS.map(c => ({
-      id: c.id,
-      type: c.type,
-      name: `${c.name} ${band.emoji}`,
-      extra: [
-        { name: 'skip', isRequired: false },
-        { name: 'search', isRequired: false },
-        { name: 'genre', isRequired: false, options: c.extraGenres.map(g => g.name) }
-      ]
-    }))
+    catalogs: [
+      ...CATALOGS.map(c => ({
+        id: c.id,
+        type: c.type,
+        name: `${c.name} ${band.emoji}`,
+        extra: [
+          { name: 'skip', isRequired: false },
+          // En mode strict, on ne déclare même pas l'extra "search" : Stremio/Nuvio
+          // n'affiche alors aucun champ de recherche pour ce catalogue.
+          ...(cfg.noSearch ? [] : [{ name: 'search', isRequired: false }]),
+          { name: 'genre', isRequired: false, options: c.extraGenres.map(g => g.name) },
+          { name: 'tri', isRequired: false, options: SORT_OPTIONS.map(s => s.name) }
+        ]
+      })),
+      // "Ma Sélection ⭐" n'apparaît que si le parent a renseigné une liste TMDB perso.
+      ...(cfg.customListId
+        ? [{
+            id: CUSTOM_LIST_CATALOG.id,
+            type: CUSTOM_LIST_CATALOG.type,
+            name: `${CUSTOM_LIST_CATALOG.name} ⭐`,
+            extra: [{ name: 'skip', isRequired: false }]
+          }]
+        : [])
+    ]
   };
   res.json(manifest);
 });
@@ -114,23 +144,51 @@ function parsePipeList(str) {
   return str.split('|').map(n => parseInt(n, 10)).filter(n => !Number.isNaN(n));
 }
 
+function parseCommaList(str) {
+  if (!str) return [];
+  return str.split(',').map(n => parseInt(n, 10)).filter(n => !Number.isNaN(n));
+}
+
+// Filet de sécurité textuel, en plus du filtrage par genre/mots-clés : si TMDB a mal
+// classé un titre (genres manquants ou erronés — la base est communautaire), on bloque
+// quand même sur la base du titre lui-même. Volontairement large : mieux vaut un faux
+// positif (un titre légitime écarté) qu'un faux négatif dans une collection enfants.
+const ADULT_TITLE_PATTERNS = [
+  /\bsex\w*\b/i, /\bsexe\b/i, /\bporn\w*\b/i, /\bxxx\b/i, /\berotic\w*\b/i,
+  /\bérotiq\w*\b/i, /\bnud(e|ity|ité)\b/i, /\bhentai\b/i, /\becchi\b/i, /\bharem\b/i
+];
+
+function hasAdultTitleTerm(item) {
+  const text = [item.title, item.name, item.original_title, item.original_name]
+    .filter(Boolean)
+    .join(' ');
+  return ADULT_TITLE_PATTERNS.some(re => re.test(text));
+}
+
 // Deuxième filtrage, appliqué côté serveur sur les résultats reçus de TMDB — même en
-// cas de souci avec les paramètres without_genres/without_keywords côté API, ou pour
-// les résultats de recherche (qui ne passent pas par /discover et donc pas par ces
-// paramètres). C'est le vrai garde-fou anti "harem/ecchi qui traîne dans les Petits".
-function postFilterItems(items, catalogConfig, band) {
+// cas de souci avec les paramètres with_genres/without_genres/without_keywords côté
+// API, ou pour les résultats de recherche (qui ne passent PAS par /discover et donc
+// pas par ces paramètres du tout). C'est le vrai garde-fou : sans lui, une recherche
+// texte libre ignore entièrement la définition du catalogue (Animation + Famille/
+// Jeunesse) et ne fait qu'exclure une petite liste noire de genres — largement
+// insuffisant, comme démontré par une recherche "sex" qui remontait "Sex Tape",
+// "Sex and the City", etc. dans un catalogue "Films pour Enfants".
+//
+// requiredIds est optionnel (chaîne vide/absente) : le catalogue "Ma Sélection" perso
+// n'en a pas, puisque c'est le parent qui a déjà choisi les titres un par un.
+function postFilterItems(items, catalogConfig, band, baseGenres, excludedIds = []) {
   const excludeIds = parsePipeList(
     catalogConfig.tmdbType === 'movie' ? band.excludeMovieGenres : band.excludeTVGenres
   );
-  const requiredStrictId =
-    catalogConfig.isAnime && band.strictKidsGenre && catalogConfig.strictExtraGenre
-      ? parseInt(catalogConfig.strictExtraGenre, 10)
-      : null;
+  const requiredIds = parseCommaList(baseGenres);
+  const excludedIdSet = new Set(excludedIds);
 
   return items.filter(item => {
+    if (excludedIdSet.has(item.id)) return false; // liste noire personnelle du parent
     const genreIds = item.genre_ids || (item.genres ? item.genres.map(g => g.id) : []);
     if (excludeIds.length && excludeIds.some(id => genreIds.includes(id))) return false;
-    if (requiredStrictId !== null && !genreIds.includes(requiredStrictId)) return false;
+    if (requiredIds.length && !requiredIds.every(id => genreIds.includes(id))) return false;
+    if (hasAdultTitleTerm(item)) return false;
     return true;
   });
 }
@@ -176,15 +234,50 @@ async function handleCatalog(req, res) {
   if (!cfg) return res.status(400).json({ metas: [] });
 
   const { type, id } = req.params;
+  const extra = parseExtra(req.params.extra);
+  const skip = parseInt(extra.skip, 10) || 0;
+  const page = Math.floor(skip / 20) + 1;
+
+  // --- Catalogue "Ma Sélection ⭐" : liste TMDB perso, aucun algorithme -----------
+  if (id === CUSTOM_LIST_CATALOG.id && type === CUSTOM_LIST_CATALOG.type) {
+    if (!cfg.customListId) return res.json({ metas: [] });
+    let listData;
+    try {
+      listData = await tmdb.getCustomList(cfg.key, cfg.customListId, page);
+    } catch (err) {
+      console.error('Erreur liste TMDB perso:', err.message);
+      return res.json({ metas: [] });
+    }
+    // Pas d'exigence de genre ici (sélection 100% manuelle du parent) : on garde
+    // uniquement la liste noire perso + le filet mots-clés/titre, en défense en
+    // profondeur au cas où le parent aurait ajouté un titre sans y prêter attention.
+    let items = postFilterItems(listData.items || [], CUSTOM_LIST_CATALOG, {}, '', cfg.excludedIds);
+    if (items.length) {
+      const blockedSet = await tmdb.resolveBlockedKeywordIdSet(cfg.key, BLOCKED_KEYWORD_TERMS);
+      if (blockedSet.size) {
+        const flags = await mapWithLimit(items, 5, async item => {
+          const kwIds = await tmdb.getItemKeywordIds(cfg.key, 'movie', item.id);
+          return kwIds.some(kwId => blockedSet.has(kwId));
+        });
+        items = items.filter((_, idx) => !flags[idx]);
+      }
+    }
+    const metas = await mapWithLimit(items.slice(0, 20), 5, item => toPreview(cfg.key, item, 'movie'));
+    return res.json({ metas: metas.filter(Boolean) });
+  }
+
+  // --- Catalogues standards (Films/Séries Enfants, Animés) -----------------------
   const catalogConfig = CATALOGS.find(c => c.id === id && c.type === type);
   if (!catalogConfig) return res.json({ metas: [] });
 
   const band = getAgeBand(cfg.age);
-  const extra = parseExtra(req.params.extra);
-  const skip = parseInt(extra.skip, 10) || 0;
-  const page = Math.floor(skip / 20) + 1;
-  const search = extra.search;
+  // En mode strict, on ignore volontairement tout paramètre "search", même si
+  // quelqu'un le forge à la main dans l'URL : Nuvio ne propose déjà plus de champ de
+  // recherche pour ce manifest (voir /:config/manifest.json), ceci est la deuxième
+  // barrière côté serveur.
+  const search = cfg.noSearch ? undefined : extra.search;
   const extraGenreValue = genreNameToValue(catalogConfig, extra.genre);
+  const sortOption = getSortOption(extra.tri);
 
   // Genre de base : pour les Animés, on exige en plus le tag Famille/Jeunesse sur les
   // tranches d'âge "strictes" (Petits, Moyens) — sinon "Animation + Japon" seul ramène
@@ -213,7 +306,9 @@ async function handleCatalog(req, res) {
         extraGenre: extraGenreValue,
         withoutGenres: band.excludeMovieGenres,
         withoutKeywords,
-        certLte: band.movieCertLte
+        certLte: band.movieCertLte,
+        sort: sortOption.sortMovie,
+        voteCountGte: sortOption.voteCountGte
       });
     } else {
       tmdbResults = await tmdb.discoverTV(cfg.key, {
@@ -222,7 +317,9 @@ async function handleCatalog(req, res) {
         page,
         extraGenre: extraGenreValue,
         withoutGenres: band.excludeTVGenres,
-        withoutKeywords
+        withoutKeywords,
+        sort: sortOption.sortTV,
+        voteCountGte: sortOption.voteCountGte
       });
     }
   } catch (err) {
@@ -230,10 +327,13 @@ async function handleCatalog(req, res) {
     return res.json({ metas: [] });
   }
 
-  // Garde-fou côté serveur : on refiltre nous-mêmes les résultats reçus (genres +
-  // tag Famille/Jeunesse obligatoire pour les Animés) — utile en secours si jamais
-  // TMDB renvoyait un titre mal tagué malgré les filtres ci-dessus.
-  let safeItems = postFilterItems(tmdbResults.results || [], catalogConfig, band);
+  // Garde-fou côté serveur : on refiltre nous-mêmes les résultats reçus en exigeant
+  // les genres du catalogue (Animation+Famille/Jeunesse) + en excluant la liste noire
+  // de genres + la liste noire personnelle du parent + les titres au texte suspect.
+  // Indispensable pour la recherche, qui ne passe par AUCUN filtre côté API TMDB
+  // (elle ignore with_genres, without_genres et without_keywords) — sans ce filtrage,
+  // chercher "sex" remontait "Sex Tape", "Sex and the City"... dans "Films pour Enfants".
+  let safeItems = postFilterItems(tmdbResults.results || [], catalogConfig, band, baseGenres, cfg.excludedIds);
 
   // La recherche (/search/movie, /search/tv) ne supporte pas without_keywords côté
   // TMDB (seul /discover le supporte) : un enfant qui tape directement le nom d'un

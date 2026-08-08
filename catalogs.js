@@ -22,6 +22,38 @@ const EXTRA_GENRE_TV = [
   { name: 'Science-Fiction & Fantastique', value: '10765' }
 ];
 
+// Tri disponible sur tous les catalogues (déclaré comme extra "tri" dans le manifest,
+// Nuvio/Stremio affiche alors un sélecteur). "Nouveautés" utilise un seuil de votes
+// plus bas, sinon les sorties très récentes (peu de votes le temps qu'elles s'accumulent)
+// n'apparaîtraient quasiment jamais.
+const SORT_OPTIONS = [
+  { name: 'Popularité', sortMovie: 'popularity.desc', sortTV: 'popularity.desc', voteCountGte: 20 },
+  { name: 'Mieux notés', sortMovie: 'vote_average.desc', sortTV: 'vote_average.desc', voteCountGte: 100 },
+  { name: 'Nouveautés', sortMovie: 'primary_release_date.desc', sortTV: 'first_air_date.desc', voteCountGte: 5 }
+];
+
+function getSortOption(name) {
+  return SORT_OPTIONS.find(s => s.name === name) || SORT_OPTIONS[0];
+}
+
+// Catalogue "Ma Sélection ⭐" : basé sur une liste TMDB créée à la main par le parent
+// (themoviedb.org/list/...), affichée telle quelle, sans aucun filtre algorithmique —
+// seuls les garde-fous mots-clés/titre restent actifs en défense en profondeur (voir
+// server.js). N'apparaît dans le manifest que si un ID de liste a été renseigné sur la
+// page de configuration.
+//
+// ⚠️ Limite technique : l'API TMDB v3 "liste simple" (celle qui ne demande qu'une clé
+// API, sans OAuth) ne contient que des FILMS — pas de séries. C'est expliqué sur la
+// page de configuration.
+const CUSTOM_LIST_CATALOG = {
+  id: 'tmdb-custom-list',
+  type: 'movie',
+  name: 'Ma Sélection',
+  tmdbType: 'movie',
+  isCustomList: true,
+  extraGenres: EXTRA_GENRE_MOVIE
+};
+
 const CATALOGS = [
   {
     id: 'tmdb-kids-films',
@@ -136,4 +168,12 @@ function getAgeBand(id) {
   return AGE_BANDS[id] || AGE_BANDS.famille;
 }
 
-module.exports = { CATALOGS, AGE_BANDS, BLOCKED_KEYWORD_TERMS, getAgeBand };
+module.exports = {
+  CATALOGS,
+  AGE_BANDS,
+  BLOCKED_KEYWORD_TERMS,
+  SORT_OPTIONS,
+  CUSTOM_LIST_CATALOG,
+  getAgeBand,
+  getSortOption
+};

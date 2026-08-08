@@ -22,20 +22,44 @@ Chaque tranche d'âge exclut automatiquement certains genres TMDB jugés inadapt
 | 🦁 Les Grands | 10-12 ans | léger |
 | 🌈 Toute la Famille | Tous âges | horreur/thriller exclus seulement |
 
-**Sécurité du filtrage — 3 couches indépendantes, quelle que soit la tranche :**
-1. Genres exclus côté TMDB (`without_genres`, logique OU) : horreur, thriller, guerre, crime, mystère…
-2. Mots-clés exclus côté TMDB (`without_keywords`, logique OU) : harem, ecchi, hentai, nudité, inceste, érotique — résolus dynamiquement via l'API `/search/keyword`, donc jamais codés en dur avec un mauvais ID.
-3. Re-filtrage côté serveur sur les résultats reçus (y compris pour la recherche, qui ne passe pas par les filtres `discover`) : tout titre encore taggé avec un genre exclu est retiré avant l'affichage.
+**Sécurité du filtrage — 4 couches indépendantes, quelle que soit la tranche :**
+1. **Genre requis (obligatoire, y compris en recherche)** : chaque catalogue exige que le titre porte TOUS les genres qui le définissent (Animation+Famille pour les Films Enfants, Animation+Jeunesse pour les Séries Enfants, Animation seule ou +Famille/Jeunesse pour les Animés selon la tranche). C'est ce qui empêche une recherche texte libre ("sex" par exemple) de faire remonter n'importe quel titre juste parce qu'aucun genre "interdit" ne matchait.
+2. Genres exclus côté TMDB (`without_genres`, logique OU) : horreur, thriller, guerre, crime, mystère…
+3. Mots-clés exclus côté TMDB (`without_keywords` en navigation, vérification titre par titre en recherche) : harem, ecchi, hentai, nudité, inceste, érotique.
+4. Filtre textuel de secours sur le titre (regex : sex/sexe/porn/xxx/erotic/nudity/hentai/ecchi/harem) — au cas où TMDB aurait mal catégorisé un titre (base communautaire, parfois imparfaite).
 
-Pour les catalogues **Animés** (origine Japon), les tranches Petits/Moyens exigent en plus
-que le titre porte le tag TMDB Famille (films) / Jeunesse (séries) — l'origine japonaise
-et le genre Animation seuls ne suffisent jamais à les considérer adaptés à un jeune public.
+**⚠️ Recherche = un cas particulier important.** L'API `/search` de TMDB ignore
+totalement `with_genres`, `without_genres` et `without_keywords` (ces filtres n'existent
+que sur `/discover`). Sans le point 1 ci-dessus, une recherche texte libre contournait
+donc entièrement la définition du catalogue — c'est ce qui provoquait l'apparition de
+titres explicites lors d'une recherche comme "sex", malgré un catalogue "Films pour
+Enfants" correctement filtré en navigation normale. Toutes les couches ci-dessus
+s'appliquent maintenant de façon strictement identique en recherche et en navigation.
 
-**La recherche est filtrée aussi**, mais l'API TMDB `/search` ne supporte pas
-`without_keywords` (seul `/discover` le supporte) : le filtre par genres et l'exigence
-Famille/Jeunesse s'y appliquent nativement, et pour le blocage harem/ecchi/hentai, chaque
-résultat de recherche est vérifié individuellement (appel `/keywords` par titre) avant
-d'être affiché — un peu plus lent qu'en navigation classique, mais tout aussi sûr.
+**🔒 Mode strict — désactiver complètement la recherche.** Même avec les 4 couches de
+filtrage ci-dessus, aucun filtre automatique n'est fiable à 100% sur une recherche texte
+libre. Sur la page `/configure`, une 3ème option permet de désactiver entièrement le
+champ de recherche : Nuvio ne le proposera même plus (l'extra `search` n'est pas déclaré
+dans le manifest), et même une URL forgée à la main avec `search=...` est ignorée côté
+serveur (deuxième barrière). Coché par défaut pour Les Petits et Les Moyens, modifiable
+librement. Les enfants ne peuvent alors que parcourir les catalogues déjà filtrés.
+
+**🆕 Trois options supplémentaires (dans "Options avancées" sur `/configure`) :**
+
+- **🔀 Tri des catalogues** : Popularité / Mieux notés / Nouveautés, sélectionnable
+  directement depuis Nuvio (sélecteur ajouté au manifest) — pratique pour varier la
+  découverte au lieu de toujours voir les mêmes titres populaires.
+- **🚫 Liste noire personnelle** : bannir un titre précis par son ID TMDB (visible dans
+  son URL, ex. `themoviedb.org/movie/12345-...` → `12345`). Utile si un titre passe
+  malgré tout les filtres automatiques — s'applique à tous les catalogues, y compris la
+  recherche.
+- **⭐ "Ma Sélection"** : un 5ème catalogue optionnel basé sur une liste TMDB créée à la
+  main par le parent (`themoviedb.org/list/new`). Aucun filtre algorithmique n'est
+  appliqué — c'est la sélection du parent, telle quelle — seuls le filtre mots-clés et le
+  filet textuel restent actifs en défense en profondeur. Complément parfait du mode
+  strict pour une garantie de contenu à 100%. **Limite technique** : l'API TMDB "liste
+  simple" (celle qui ne demande qu'une clé API, sans OAuth) ne contient que des films,
+  pas de séries.
 
 Cet addon fournit uniquement **catalogue + fiches détaillées** (pas de liens de
 streaming) : il se combine avec tes addons de streaming habituels dans Nuvio,

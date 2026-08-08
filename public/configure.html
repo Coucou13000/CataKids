@@ -112,6 +112,49 @@
   .cta:active{transform:translateY(4px); box-shadow:0 4px 0 #5A4FCF;}
   .cta:disabled{opacity:.5; cursor:not-allowed; box-shadow:0 8px 0 #b9b2e0;}
 
+  .strict-toggle{
+    display:flex; align-items:center; gap:16px; cursor:pointer; user-select:none;
+  }
+  .strict-toggle-text{flex:1;}
+  .strict-toggle-title{
+    display:block; font-family:'Baloo 2'; font-weight:700; font-size:16px; color:var(--dark);
+    margin-bottom:4px;
+  }
+  .strict-toggle-desc{display:block; font-size:13px; color:#8A80A8; font-weight:600; line-height:1.5;}
+
+  .switch{position:relative; display:inline-block; width:52px; height:30px; flex-shrink:0;}
+  .switch input{opacity:0; width:0; height:0;}
+  .switch .slider{
+    position:absolute; inset:0; background:#EDE7FB; border-radius:999px; transition:.2s;
+  }
+  .switch .slider::before{
+    content:""; position:absolute; width:22px; height:22px; left:4px; top:4px;
+    background:#fff; border-radius:50%; transition:.2s; box-shadow:0 2px 4px rgba(0,0,0,.15);
+  }
+  .switch input:checked + .slider{background:var(--teal);}
+  .switch input:checked + .slider::before{transform:translateX(22px);}
+
+  .strict-badge{
+    display:inline-block; font-size:11px; font-weight:800; color:#1FA97D; background:#E4F9F1;
+    padding:3px 10px; border-radius:999px; margin-left:8px; vertical-align:middle;
+  }
+
+  .advanced-toggle{
+    display:flex; align-items:center; justify-content:space-between; width:100%;
+    background:none; border:none; padding:0; cursor:pointer; font-family:inherit;
+  }
+  .chevron{font-size:20px; color:#8A80A8; transition:transform .2s; margin-left:8px;}
+  .chevron.open{transform:rotate(180deg);}
+
+  .advanced-panel{
+    max-height:0; overflow:hidden; transition:max-height .25s ease;
+  }
+  .advanced-panel.open{max-height:600px;}
+  .advanced-block{padding-top:20px;}
+  .advanced-block + .advanced-block{border-top:2px solid #F3EFFC; margin-top:18px;}
+  .advanced-block input[type="text"]{margin-top:0;}
+  .advanced-block .hint b{color:var(--ink);}
+
   #errorBox{
     display:none; background:#FFEAEA; border:2px solid #FFC2C2; color:#B3261E;
     font-weight:700; padding:12px 16px; border-radius:14px; margin-bottom:20px; font-size:14px;
@@ -184,6 +227,57 @@
       <div class="age-grid" id="ageGrid"></div>
     </div>
 
+    <!-- Étape 3 : mode strict -->
+    <div class="card">
+      <div class="step-label"><span class="num">3</span> Recherche libre</div>
+      <label class="strict-toggle" id="strictToggleLabel">
+        <div class="strict-toggle-text">
+          <span class="strict-toggle-title">🔒 Mode strict : désactiver la recherche</span>
+          <span class="strict-toggle-desc">
+            Aucun filtre automatique n'est fiable à 100% sur une recherche texte libre.
+            En mode strict, les enfants ne peuvent que parcourir les catalogues déjà
+            filtrés — pas de champ de recherche du tout. Recommandé pour les tout-petits.
+          </span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" id="strictToggle">
+          <span class="slider"></span>
+        </span>
+      </label>
+    </div>
+
+    <!-- Étape 4 : options avancées (repliable) -->
+    <div class="card">
+      <button type="button" class="advanced-toggle" id="advancedToggle">
+        <span class="step-label" style="margin:0;"><span class="num">4</span> Options avancées</span>
+        <span class="chevron" id="advancedChevron">▾</span>
+      </button>
+
+      <div id="advancedPanel" class="advanced-panel">
+        <div class="advanced-block">
+          <label class="field-label" for="excludedIds">🚫 Bannir des titres précis</label>
+          <div class="hint" style="margin-top:0; margin-bottom:10px;">
+            Un titre passe quand même les filtres automatiques ? Trouve son ID dans son URL
+            TMDB (ex. themoviedb.org/movie/<b>12345</b>-nom-du-film → 12345) et colle-le
+            ci-dessous. Plusieurs IDs séparés par une virgule.
+          </div>
+          <input type="text" id="excludedIds" placeholder="Ex : 12345, 67890">
+        </div>
+
+        <div class="advanced-block">
+          <label class="field-label" for="listId">⭐ Ajouter "Ma Sélection" (liste TMDB perso)</label>
+          <div class="hint" style="margin-top:0; margin-bottom:10px;">
+            Crée une liste sur <a href="https://www.themoviedb.org/list/new" target="_blank" rel="noopener">themoviedb.org/list/new</a>,
+            ajoutes-y les films que tu as toi-même choisis, puis colle son ID (visible dans
+            l'URL de la liste, ex. themoviedb.org/list/<b>987654</b>). Ce catalogue affiche
+            alors exactement ces films-là, sans aucun algorithme — la sélection la plus sûre
+            possible. Limite technique de l'API : films uniquement, pas de séries.
+          </div>
+          <input type="text" id="listId" placeholder="Ex : 987654">
+        </div>
+      </div>
+    </div>
+
     <button class="cta" id="submitBtn" disabled>✨ Créer ma collection</button>
   </div>
 
@@ -191,7 +285,7 @@
   <div class="card" id="resultCard">
     <div class="big-check">🎉</div>
     <h2>C'est prêt !</h2>
-    <p class="sub">Installe ta collection dans Nuvio en un clic</p>
+    <p class="sub" id="resultSub">Installe ta collection dans Nuvio en un clic</p>
 
     <a href="#" class="install-btn" id="installBtn" target="_blank" rel="noopener">📲 Installer dans Nuvio / Stremio</a>
 
@@ -211,14 +305,26 @@
 
 <script>
   const AGE_BANDS = [
-    { id: 'petits',  emoji: '🐣', label: 'Les Petits',       range: '3-5 ans',   color: '#FF6B6B' },
-    { id: 'moyens',  emoji: '🦊', label: 'Les Moyens',       range: '6-9 ans',   color: '#FFA93E' },
-    { id: 'grands',  emoji: '🦁', label: 'Les Grands',       range: '10-12 ans', color: '#4EC9B0' },
-    { id: 'famille', emoji: '🌈', label: 'Toute la Famille', range: 'Tous âges', color: '#7C6FF0' }
+    { id: 'petits',  emoji: '🐣', label: 'Les Petits',       range: '3-5 ans',   color: '#FF6B6B', strictByDefault: true },
+    { id: 'moyens',  emoji: '🦊', label: 'Les Moyens',       range: '6-9 ans',   color: '#FFA93E', strictByDefault: true },
+    { id: 'grands',  emoji: '🦁', label: 'Les Grands',       range: '10-12 ans', color: '#4EC9B0', strictByDefault: false },
+    { id: 'famille', emoji: '🌈', label: 'Toute la Famille', range: 'Tous âges', color: '#7C6FF0', strictByDefault: false }
   ];
 
   const ageGrid = document.getElementById('ageGrid');
+  const strictToggle = document.getElementById('strictToggle');
   let selectedAge = null;
+  let strictTouchedByUser = false; // dès que l'utilisateur touche le switch, on arrête de le piloter automatiquement
+
+  strictToggle.addEventListener('change', () => { strictTouchedByUser = true; });
+
+  const advancedToggle = document.getElementById('advancedToggle');
+  const advancedPanel = document.getElementById('advancedPanel');
+  const advancedChevron = document.getElementById('advancedChevron');
+  advancedToggle.addEventListener('click', () => {
+    advancedPanel.classList.toggle('open');
+    advancedChevron.classList.toggle('open');
+  });
 
   AGE_BANDS.forEach(band => {
     const el = document.createElement('div');
@@ -234,6 +340,9 @@
       document.querySelectorAll('.age-card').forEach(c => c.classList.remove('selected'));
       el.classList.add('selected');
       selectedAge = band.id;
+      // Suggestion intelligente : coche/décoche le mode strict selon la tranche choisie,
+      // tant que l'utilisateur ne l'a pas lui-même modifié manuellement.
+      if (!strictTouchedByUser) strictToggle.checked = band.strictByDefault;
       refreshSubmitState();
     });
     ageGrid.appendChild(el);
@@ -297,12 +406,21 @@
     submitBtn.textContent = 'Un instant…';
 
     try {
-      const res = await fetch(`/api/build-link?key=${encodeURIComponent(key)}&age=${selectedAge}`);
+      const noSearchParam = strictToggle.checked ? '1' : '0';
+      const excludedIdsVal = encodeURIComponent(document.getElementById('excludedIds').value.trim());
+      const listIdVal = encodeURIComponent(document.getElementById('listId').value.trim());
+      const res = await fetch(
+        `/api/build-link?key=${encodeURIComponent(key)}&age=${selectedAge}&noSearch=${noSearchParam}` +
+        `&excludedIds=${excludedIdsVal}&listId=${listIdVal}`
+      );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erreur inconnue');
 
       document.getElementById('manifestUrlInput').value = data.manifestUrl;
       document.getElementById('installBtn').href = data.stremioLink;
+      document.getElementById('resultSub').textContent = strictToggle.checked
+        ? 'Mode strict activé 🔒 — aucune recherche libre, uniquement les catalogues filtrés'
+        : "Installe ta collection dans Nuvio en un clic";
       document.getElementById('formSection').style.display = 'none';
       document.getElementById('resultCard').style.display = 'block';
       window.scrollTo({ top: 0, behavior: 'smooth' });
