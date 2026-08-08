@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Collection Enfants — Configuration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --red:#FF6B6B; --orange:#FFA93E; --yellow:#FFD23F; --teal:#4EC9B0;
+    --purple:#7C6FF0; --pink:#FF7EB6; --blue:#4FA8F5; --dark:#2E2650;
+    --ink:#3A2E5C; --paper:#FFFBF2;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:'Nunito', sans-serif; color:var(--ink);
+    background: radial-gradient(circle at 10% 10%, #FFF3D6 0%, transparent 45%),
+                radial-gradient(circle at 90% 20%, #DFF6F0 0%, transparent 45%),
+                radial-gradient(circle at 30% 90%, #FDE2EC 0%, transparent 45%),
+                var(--paper);
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  .blob{position:absolute; border-radius:50%; opacity:.35; filter:blur(2px); z-index:0;}
+  .b1{width:220px;height:220px;background:var(--yellow); top:-60px; left:-60px;}
+  .b2{width:160px;height:160px;background:var(--teal); top:10%; right:-40px;}
+  .b3{width:180px;height:180px;background:var(--pink); bottom:-40px; left:15%;}
+
+  header{
+    position:relative; z-index:1; text-align:center; padding:44px 20px 20px;
+  }
+  header .mascots{font-size:44px; margin-bottom:6px; letter-spacing:8px;}
+  h1{
+    font-family:'Baloo 2', sans-serif; font-weight:800; font-size:clamp(28px,5vw,44px);
+    margin:0 0 8px; color:var(--dark);
+    text-shadow: 3px 3px 0 rgba(255,210,63,.6);
+  }
+  header p{font-size:17px; font-weight:600; color:#6A5F8C; max-width:520px; margin:0 auto;}
+
+  main{position:relative; z-index:1; max-width:640px; margin:0 auto; padding:10px 20px 70px;}
+
+  .card{
+    background:#fff; border-radius:28px; padding:26px 24px; margin-bottom:26px;
+    box-shadow: 0 14px 0 rgba(58,46,92,.08), 0 8px 24px rgba(58,46,92,.10);
+    border:3px solid #fff;
+  }
+  .step-label{
+    display:inline-flex; align-items:center; gap:8px; font-family:'Baloo 2';
+    font-weight:700; font-size:15px; color:#fff; background:var(--purple);
+    padding:6px 16px; border-radius:999px; margin-bottom:16px;
+  }
+  .step-label .num{
+    background:rgba(255,255,255,.3); width:22px; height:22px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:13px;
+  }
+
+  label.field-label{display:block; font-weight:800; margin-bottom:8px; font-size:15px; color:var(--dark);}
+  .hint{font-size:13px; color:#8A80A8; margin-top:8px; line-height:1.5;}
+  .hint a{color:var(--blue); font-weight:700; text-decoration:none;}
+  .hint a:hover{text-decoration:underline;}
+
+  input[type="text"], input[type="password"]{
+    width:100%; padding:14px 16px; border-radius:16px; border:2.5px solid #EDE7FB;
+    font-size:16px; font-family:'Nunito'; font-weight:600; color:var(--ink);
+    background:#FAF8FF; outline:none; transition:.15s;
+  }
+  input:focus{border-color:var(--purple); background:#fff;}
+
+  .key-row{display:flex; gap:8px; align-items:stretch;}
+  .key-row input{flex:1;}
+  .toggle-eye{
+    background:#EDE7FB; border:none; border-radius:14px; width:48px; cursor:pointer; font-size:18px;
+  }
+
+  #keyStatus{font-size:13px; font-weight:700; margin-top:10px; min-height:18px;}
+  #keyStatus.ok{color:#1FA97D;}
+  #keyStatus.bad{color:#E5484D;}
+  #keyStatus.checking{color:#8A80A8;}
+
+  .age-grid{
+    display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-top:6px;
+  }
+  @media (max-width:420px){ .age-grid{grid-template-columns:1fr;} }
+
+  .age-card{
+    position:relative; border-radius:22px; padding:18px 14px 16px; cursor:pointer;
+    border:3px solid transparent; text-align:center; user-select:none;
+    background:#FAF8FF; transition:.15s; overflow:hidden;
+  }
+  .age-card:hover{transform:translateY(-2px);}
+  .age-card .emoji{font-size:38px; display:block; margin-bottom:6px;}
+  .age-card .label{font-family:'Baloo 2'; font-weight:700; font-size:16px; color:var(--dark); display:block;}
+  .age-card .range{font-size:13px; font-weight:700; color:#8A80A8; display:block; margin-top:2px;}
+  .age-card.selected{
+    border-color:var(--chosen-color, var(--purple));
+    background: color-mix(in srgb, var(--chosen-color, var(--purple)) 12%, white);
+    box-shadow:0 6px 0 color-mix(in srgb, var(--chosen-color, var(--purple)) 35%, white);
+    transform:translateY(-2px);
+  }
+  .age-card.selected::after{
+    content:"✓"; position:absolute; top:8px; right:10px; font-weight:800;
+    color:var(--chosen-color, var(--purple)); font-size:16px;
+  }
+
+  .cta{
+    display:block; width:100%; margin-top:8px; border:none; border-radius:20px;
+    padding:18px; font-family:'Baloo 2'; font-weight:800; font-size:19px; color:#fff;
+    background:linear-gradient(135deg, var(--purple), var(--pink));
+    cursor:pointer; box-shadow:0 8px 0 #5A4FCF; transition:.1s;
+  }
+  .cta:active{transform:translateY(4px); box-shadow:0 4px 0 #5A4FCF;}
+  .cta:disabled{opacity:.5; cursor:not-allowed; box-shadow:0 8px 0 #b9b2e0;}
+
+  #errorBox{
+    display:none; background:#FFEAEA; border:2px solid #FFC2C2; color:#B3261E;
+    font-weight:700; padding:12px 16px; border-radius:14px; margin-bottom:20px; font-size:14px;
+  }
+
+  #resultCard{display:none;}
+  #resultCard .big-check{font-size:52px; text-align:center; margin-bottom:6px;}
+  #resultCard h2{
+    font-family:'Baloo 2'; text-align:center; color:var(--dark); margin:0 0 4px; font-size:24px;
+  }
+  #resultCard p.sub{text-align:center; color:#8A80A8; font-weight:700; margin:0 0 20px; font-size:14px;}
+
+  .url-box{
+    display:flex; gap:8px; background:#FAF8FF; border:2px solid #EDE7FB; border-radius:14px;
+    padding:10px 12px; align-items:center; margin-bottom:14px;
+  }
+  .url-box input{border:none; background:transparent; flex:1; font-size:13px; padding:4px; font-weight:600; color:var(--ink);}
+  .copy-btn{
+    background:var(--teal); color:#fff; border:none; border-radius:10px; padding:8px 14px;
+    font-weight:800; cursor:pointer; font-size:13px; white-space:nowrap;
+  }
+  .install-btn{
+    display:block; text-align:center; text-decoration:none; width:100%; padding:16px;
+    border-radius:18px; font-family:'Baloo 2'; font-weight:800; font-size:17px; color:#fff;
+    background:linear-gradient(135deg, var(--teal), var(--blue)); box-shadow:0 8px 0 #2E8C79;
+    margin-bottom:10px;
+  }
+  .back-link{display:block; text-align:center; color:#8A80A8; font-weight:700; font-size:13px; margin-top:14px; cursor:pointer;}
+
+  footer{position:relative; z-index:1; text-align:center; padding:20px; color:#B0A8C9; font-size:12px; font-weight:700;}
+</style>
+</head>
+<body>
+
+<div class="blob b1"></div>
+<div class="blob b2"></div>
+<div class="blob b3"></div>
+
+<header>
+  <div class="mascots">🐣 🦊 🦁 🌈</div>
+  <h1>Ma Collection Enfants</h1>
+  <p>Configure ton addon Nuvio en 2 minutes : ta clé TMDB, l'âge des enfants, et c'est parti !</p>
+</header>
+
+<main>
+  <div id="errorBox"></div>
+
+  <div id="formSection">
+    <!-- Étape 1 : clé TMDB -->
+    <div class="card">
+      <div class="step-label"><span class="num">1</span> Ta clé TMDB</div>
+      <label class="field-label" for="tmdbKey">Clé API TMDB (v3)</label>
+      <div class="key-row">
+        <input type="password" id="tmdbKey" placeholder="Colle ta clé ici…" autocomplete="off">
+        <button type="button" class="toggle-eye" id="toggleEye">👁️</button>
+      </div>
+      <div id="keyStatus"></div>
+      <div class="hint">
+        Pas encore de clé ? Elle est gratuite : crée un compte sur
+        <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a>,
+        puis récupère-la dans
+        <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Paramètres → API</a>.
+        Ta clé n'est jamais stockée sur un serveur : elle est glissée directement dans le lien de ton addon.
+      </div>
+    </div>
+
+    <!-- Étape 2 : âge -->
+    <div class="card">
+      <div class="step-label"><span class="num">2</span> L'âge des enfants</div>
+      <div class="age-grid" id="ageGrid"></div>
+    </div>
+
+    <button class="cta" id="submitBtn" disabled>✨ Créer ma collection</button>
+  </div>
+
+  <!-- Résultat -->
+  <div class="card" id="resultCard">
+    <div class="big-check">🎉</div>
+    <h2>C'est prêt !</h2>
+    <p class="sub">Installe ta collection dans Nuvio en un clic</p>
+
+    <a href="#" class="install-btn" id="installBtn" target="_blank" rel="noopener">📲 Installer dans Nuvio / Stremio</a>
+
+    <div class="url-box">
+      <input type="text" id="manifestUrlInput" readonly>
+      <button class="copy-btn" id="copyBtn">Copier</button>
+    </div>
+    <div class="hint" style="text-align:center;">
+      Si le bouton ne fonctionne pas, copie le lien ci-dessus et colle-le dans
+      Nuvio → Addons → "Ajouter un addon via URL".
+    </div>
+    <span class="back-link" id="backLink">⟵ Modifier la configuration</span>
+  </div>
+</main>
+
+<footer>Fait avec 💛 — Données fournies par TMDB, non affilié à TMDB.</footer>
+
+<script>
+  const AGE_BANDS = [
+    { id: 'petits',  emoji: '🐣', label: 'Les Petits',       range: '3-5 ans',   color: '#FF6B6B' },
+    { id: 'moyens',  emoji: '🦊', label: 'Les Moyens',       range: '6-9 ans',   color: '#FFA93E' },
+    { id: 'grands',  emoji: '🦁', label: 'Les Grands',       range: '10-12 ans', color: '#4EC9B0' },
+    { id: 'famille', emoji: '🌈', label: 'Toute la Famille', range: 'Tous âges', color: '#7C6FF0' }
+  ];
+
+  const ageGrid = document.getElementById('ageGrid');
+  let selectedAge = null;
+
+  AGE_BANDS.forEach(band => {
+    const el = document.createElement('div');
+    el.className = 'age-card';
+    el.style.setProperty('--chosen-color', band.color);
+    el.dataset.age = band.id;
+    el.innerHTML = `
+      <span class="emoji">${band.emoji}</span>
+      <span class="label">${band.label}</span>
+      <span class="range">${band.range}</span>
+    `;
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.age-card').forEach(c => c.classList.remove('selected'));
+      el.classList.add('selected');
+      selectedAge = band.id;
+      refreshSubmitState();
+    });
+    ageGrid.appendChild(el);
+  });
+
+  const keyInput = document.getElementById('tmdbKey');
+  const keyStatus = document.getElementById('keyStatus');
+  const submitBtn = document.getElementById('submitBtn');
+  const errorBox = document.getElementById('errorBox');
+
+  document.getElementById('toggleEye').addEventListener('click', () => {
+    keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
+  });
+
+  let keyValid = false;
+  let checkTimer = null;
+
+  keyInput.addEventListener('input', () => {
+    keyValid = false;
+    refreshSubmitState();
+    clearTimeout(checkTimer);
+    const val = keyInput.value.trim();
+    if (!val) { keyStatus.textContent = ''; keyStatus.className = ''; return; }
+    keyStatus.textContent = 'Vérification…';
+    keyStatus.className = 'checking';
+    checkTimer = setTimeout(() => verifyKey(val), 500);
+  });
+
+  async function verifyKey(key) {
+    try {
+      const res = await fetch(`https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(key)}`);
+      if (res.ok) {
+        keyStatus.textContent = '✓ Clé valide';
+        keyStatus.className = 'ok';
+        keyValid = true;
+      } else {
+        keyStatus.textContent = '✗ Clé invalide, vérifie-la';
+        keyStatus.className = 'bad';
+        keyValid = false;
+      }
+    } catch (e) {
+      // Le navigateur peut bloquer l'appel direct (rare) : on ne bloque pas
+      // l'utilisateur pour autant, la vérification finale se fera à l'usage.
+      keyStatus.textContent = 'Impossible de vérifier automatiquement, on continue quand même';
+      keyStatus.className = 'checking';
+      keyValid = true;
+    }
+    refreshSubmitState();
+  }
+
+  function refreshSubmitState() {
+    submitBtn.disabled = !(keyInput.value.trim().length > 0 && selectedAge);
+  }
+
+  submitBtn.addEventListener('click', async () => {
+    errorBox.style.display = 'none';
+    const key = keyInput.value.trim();
+    if (!key || !selectedAge) return;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Un instant…';
+
+    try {
+      const res = await fetch(`/api/build-link?key=${encodeURIComponent(key)}&age=${selectedAge}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur inconnue');
+
+      document.getElementById('manifestUrlInput').value = data.manifestUrl;
+      document.getElementById('installBtn').href = data.stremioLink;
+      document.getElementById('formSection').style.display = 'none';
+      document.getElementById('resultCard').style.display = 'block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      errorBox.textContent = "Oups, impossible de créer le lien : " + e.message;
+      errorBox.style.display = 'block';
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '✨ Créer ma collection';
+    }
+  });
+
+  document.getElementById('copyBtn').addEventListener('click', () => {
+    const input = document.getElementById('manifestUrlInput');
+    input.select();
+    navigator.clipboard.writeText(input.value).then(() => {
+      const btn = document.getElementById('copyBtn');
+      const old = btn.textContent;
+      btn.textContent = 'Copié !';
+      setTimeout(() => (btn.textContent = old), 1500);
+    });
+  });
+
+  document.getElementById('backLink').addEventListener('click', () => {
+    document.getElementById('resultCard').style.display = 'none';
+    document.getElementById('formSection').style.display = 'block';
+  });
+</script>
+
+</body>
+</html>
