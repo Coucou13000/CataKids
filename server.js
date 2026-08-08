@@ -4,7 +4,7 @@ const cors = require('cors');
 const path = require('path');
 
 const tmdb = require('./tmdb');
-const { CATALOGS, AGE_BANDS, getAgeBand } = require('./catalogs');
+const { CATALOGS, AGE_BANDS, BLOCKED_KEYWORD_TERMS, getAgeBand } = require('./catalogs');
 const { encodeConfig, decodeConfig } = require('./config');
 
 const app = express();
@@ -109,6 +109,32 @@ function genreNameToValue(catalogConfig, genreName) {
   return found ? found.value : '';
 }
 
+function parsePipeList(str) {
+  if (!str) return [];
+  return str.split('|').map(n => parseInt(n, 10)).filter(n => !Number.isNaN(n));
+}
+
+// Deuxième filtrage, appliqué côté serveur sur les résultats reçus de TMDB — même en
+// cas de souci avec les paramètres without_genres/without_keywords côté API, ou pour
+// les résultats de recherche (qui ne passent pas par /discover et donc pas par ces
+// paramètres). C'est le vrai garde-fou anti "harem/ecchi qui traîne dans les Petits".
+function postFilterItems(items, catalogConfig, band) {
+  const excludeIds = parsePipeList(
+    catalogConfig.tmdbType === 'movie' ? band.excludeMovieGenres : band.excludeTVGenres
+  );
+  const requiredStrictId =
+    catalogConfig.isAnime && band.strictKidsGenre && catalogConfig.strictExtraGenre
+      ? parseInt(catalogConfig.strictExtraGenre, 10)
+      : null;
+
+  return items.filter(item => {
+    const genreIds = item.genre_ids || (item.genres ? item.genres.map(g => g.id) : []);
+    if (excludeIds.length && excludeIds.some(id => genreIds.includes(id))) return false;
+    if (requiredStrictId !== null && !genreIds.includes(requiredStrictId)) return false;
+    return true;
+  });
+}
+
 function parseExtra(extraParam) {
   const out = {};
   if (!extraParam) return out;
@@ -160,28 +186,43 @@ async function handleCatalog(req, res) {
   const search = extra.search;
   const extraGenreValue = genreNameToValue(catalogConfig, extra.genre);
 
+  // Genre de base : pour les Animés, on exige en plus le tag Famille/Jeunesse sur les
+  // tranches d'âge "strictes" (Petits, Moyens) — sinon "Animation + Japon" seul ramène
+  // n'importe quel anime grand public, harem/ecchi compris.
+  const baseGenres =
+    catalogConfig.isAnime && band.strictKidsGenre && catalogConfig.strictExtraGenre
+      ? `${catalogConfig.genres},${catalogConfig.strictExtraGenre}`
+      : catalogConfig.genres;
+
   let tmdbResults;
+  let isSearch = false;
   try {
+    const withoutKeywords = await tmdb.resolveBlockedKeywordIds(cfg.key, BLOCKED_KEYWORD_TERMS);
+
     if (search) {
+      isSearch = true;
       tmdbResults =
         catalogConfig.tmdbType === 'movie'
           ? await tmdb.searchMovies(cfg.key, search, page)
           : await tmdb.searchTV(cfg.key, search, page);
     } else if (catalogConfig.tmdbType === 'movie') {
       tmdbResults = await tmdb.discoverMovies(cfg.key, {
-        genres: catalogConfig.genres,
+        genres: baseGenres,
         originCountry: catalogConfig.originCountry,
         page,
         extraGenre: extraGenreValue,
-        withoutGenres: band.excludeMovieGenres
+        withoutGenres: band.excludeMovieGenres,
+        withoutKeywords,
+        certLte: band.movieCertLte
       });
     } else {
       tmdbResults = await tmdb.discoverTV(cfg.key, {
-        genres: catalogConfig.genres,
+        genres: baseGenres,
         originCountry: catalogConfig.originCountry,
         page,
         extraGenre: extraGenreValue,
-        withoutGenres: band.excludeTVGenres
+        withoutGenres: band.excludeTVGenres,
+        withoutKeywords
       });
     }
   } catch (err) {
@@ -189,7 +230,27 @@ async function handleCatalog(req, res) {
     return res.json({ metas: [] });
   }
 
-  const items = (tmdbResults.results || []).slice(0, 20);
+  // Garde-fou côté serveur : on refiltre nous-mêmes les résultats reçus (genres +
+  // tag Famille/Jeunesse obligatoire pour les Animés) — utile en secours si jamais
+  // TMDB renvoyait un titre mal tagué malgré les filtres ci-dessus.
+  let safeItems = postFilterItems(tmdbResults.results || [], catalogConfig, band);
+
+  // La recherche (/search/movie, /search/tv) ne supporte pas without_keywords côté
+  // TMDB (seul /discover le supporte) : un enfant qui tape directement le nom d'un
+  // titre problématique pourrait sinon le voir apparaître. On vérifie donc les
+  // mots-clés de chaque résultat de recherche individuellement avant affichage.
+  if (isSearch && safeItems.length) {
+    const blockedSet = await tmdb.resolveBlockedKeywordIdSet(cfg.key, BLOCKED_KEYWORD_TERMS);
+    if (blockedSet.size) {
+      const flags = await mapWithLimit(safeItems, 5, async item => {
+        const kwIds = await tmdb.getItemKeywordIds(cfg.key, catalogConfig.type, item.id);
+        return kwIds.some(id => blockedSet.has(id));
+      });
+      safeItems = safeItems.filter((_, idx) => !flags[idx]);
+    }
+  }
+
+  const items = safeItems.slice(0, 20);
   const metas = await mapWithLimit(items, 5, item => toPreview(cfg.key, item, catalogConfig.type));
 
   res.json({ metas: metas.filter(Boolean) });

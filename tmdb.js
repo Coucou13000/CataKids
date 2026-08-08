@@ -55,14 +55,52 @@ async function verifyKey(apiKey) {
   }
 }
 
+// --- Mots-clés bloqués (harem, ecchi, hentai...) --------------------------
+// Les IDs de mots-clés TMDB sont stables et indépendants de l'utilisateur : on les
+// résout une seule fois via /search/keyword puis on les garde en cache pour toujours
+// (pas de TTL) afin de ne pas re-taper l'API à chaque requête catalogue.
+const blockedKeywordCache = new Map(); // term -> id|null
+
+async function resolveKeywordId(apiKey, term) {
+  if (blockedKeywordCache.has(term)) return blockedKeywordCache.get(term);
+  try {
+    const data = await tmdbGet(apiKey, '/search/keyword', { query: term });
+    const exact = (data.results || []).find(k => k.name?.toLowerCase() === term.toLowerCase());
+    const id = exact ? exact.id : (data.results?.[0]?.id ?? null);
+    blockedKeywordCache.set(term, id);
+    return id;
+  } catch (e) {
+    blockedKeywordCache.set(term, null);
+    return null;
+  }
+}
+
+// Retourne un Set<number> des IDs bloqués (pratique pour tester l'appartenance).
+async function resolveBlockedKeywordIdSet(apiKey, terms) {
+  const ids = await Promise.all(terms.map(t => resolveKeywordId(apiKey, t)));
+  return new Set(ids.filter(id => id !== null && id !== undefined));
+}
+
+// Retourne une chaîne "id1|id2|id3" (logique OU) prête pour without_keywords.
+async function resolveBlockedKeywordIds(apiKey, terms) {
+  const set = await resolveBlockedKeywordIdSet(apiKey, terms);
+  return [...set].join('|');
+}
+
 // --- Découverte (catalogues) ---------------------------------------------
 
-async function discoverMovies(apiKey, { genres, originCountry, page = 1, extraGenre, withoutGenres, sort = 'popularity.desc' }) {
+async function discoverMovies(apiKey, {
+  genres, originCountry, page = 1, extraGenre, withoutGenres, withoutKeywords,
+  certLte, sort = 'popularity.desc'
+}) {
   const genreList = extraGenre ? `${genres},${extraGenre}` : genres;
   return tmdbGet(apiKey, '/discover/movie', {
     with_genres: genreList,
     without_genres: withoutGenres,
+    without_keywords: withoutKeywords,
     with_origin_country: originCountry,
+    certification_country: certLte ? 'FR' : undefined,
+    'certification.lte': certLte,
     sort_by: sort,
     'vote_count.gte': 20,
     include_adult: false,
@@ -70,11 +108,14 @@ async function discoverMovies(apiKey, { genres, originCountry, page = 1, extraGe
   });
 }
 
-async function discoverTV(apiKey, { genres, originCountry, page = 1, extraGenre, withoutGenres, sort = 'popularity.desc' }) {
+async function discoverTV(apiKey, {
+  genres, originCountry, page = 1, extraGenre, withoutGenres, withoutKeywords, sort = 'popularity.desc'
+}) {
   const genreList = extraGenre ? `${genres},${extraGenre}` : genres;
   return tmdbGet(apiKey, '/discover/tv', {
     with_genres: genreList,
     without_genres: withoutGenres,
+    without_keywords: withoutKeywords,
     with_origin_country: originCountry,
     sort_by: sort,
     'vote_count.gte': 20,
@@ -89,6 +130,21 @@ async function searchMovies(apiKey, query, page = 1) {
 
 async function searchTV(apiKey, query, page = 1) {
   return tmdbGet(apiKey, '/search/tv', { query, page, include_adult: false });
+}
+
+// Récupère les IDs de mots-clés d'un titre précis. Utilisé uniquement pour la
+// recherche : /search/movie et /search/tv n'acceptent pas without_keywords côté
+// TMDB (seul /discover le supporte), donc pour la recherche on vérifie chaque
+// résultat individuellement après coup.
+async function getItemKeywordIds(apiKey, type, id) {
+  const path = type === 'movie' ? `/movie/${id}/keywords` : `/tv/${id}/keywords`;
+  try {
+    const data = await tmdbGet(apiKey, path);
+    const list = type === 'movie' ? data.keywords : data.results;
+    return (list || []).map(k => k.id);
+  } catch (e) {
+    return [];
+  }
 }
 
 // --- Détails ---------------------------------------------------------------
@@ -133,6 +189,9 @@ function backdropUrl(path, size = 'w1280') {
 
 module.exports = {
   verifyKey,
+  resolveBlockedKeywordIds,
+  resolveBlockedKeywordIdSet,
+  getItemKeywordIds,
   discoverMovies,
   discoverTV,
   searchMovies,
