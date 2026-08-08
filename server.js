@@ -8,14 +8,12 @@ const {
   CATALOGS, AGE_BANDS, BLOCKED_KEYWORD_TERMS, SORT_OPTIONS, CUSTOM_LIST_CATALOG,
   getAgeBand, getSortOption
 } = require('./catalogs');
-const { normalizeSettings } = require('./config');
-const storage = require('./storage');
+const { encodeConfig, decodeConfig } = require('./config');
 
 const app = express();
 const PORT = process.env.PORT || 7000;
 
 app.use(cors());
-app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------------------------------------------------------------------------
@@ -26,45 +24,44 @@ app.get('/configure', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'configure.html'));
 });
 
-// Réglages actuels (pour préremplir la page de configuration quand le parent revient
-// modifier). Ne renvoie jamais rien si non configuré (juste { configured: false }).
-app.get('/api/current-config', (req, res) => {
-  const settings = storage.getSettings();
-  if (!settings) return res.json({ configured: false });
-  res.json({ configured: true, ...settings });
+// Route indispensable pour que le bouton "⚙️ Configure" d'un addon déjà installé dans
+// Nuvio/Stremio fonctionne : ce bouton ouvre {base-du-manifest-installé}/configure,
+// c'est-à-dire /<config>/configure ici. Sans cette route, Nuvio affichait "Cannot GET".
+// On sert la même page ; c'est le JS côté client qui détecte le segment <config> dans
+// l'URL et précharge les réglages correspondants (voir public/configure.html).
+app.get('/:config/configure', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'configure.html'));
 });
 
-// Sauvegarde des réglages. Comme l'URL du manifest ne change JAMAIS (voir plus bas),
-// Nuvio/Stremio reflète les changements automatiquement au prochain rafraîchissement,
-// sans que quiconque ait besoin de réinstaller l'addon.
-app.post('/api/save-config', (req, res) => {
-  const { key, age, noSearch, excludedIds, listId, documentaries } = req.body || {};
+// Petite API utilitaire utilisée par la page de configuration (JS front)
+// pour construire le lien final sans exposer de logique métier côté client.
+app.get('/api/build-link', (req, res) => {
+  const { key, age, noSearch, excludedIds, listId, documentaries } = req.query;
   if (!key || !age || !AGE_BANDS[age]) {
     return res.status(400).json({ error: 'Paramètres manquants ou invalides.' });
   }
-  const parsedExcluded = String(excludedIds || '')
+  const parsedExcluded = (excludedIds || '')
     .split(',')
     .map(s => parseInt(s.trim(), 10))
     .filter(n => !Number.isNaN(n));
 
-  const settings = normalizeSettings({
-    key,
-    age,
-    noSearch: !!noSearch,
-    excludedIds: parsedExcluded,
-    customListId: listId || '',
-    documentaries: documentaries !== false
+  const configStr = encodeConfig({
+    k: key,
+    a: age,
+    s: noSearch === '1',
+    x: parsedExcluded,
+    l: (listId || '').trim(),
+    d: documentaries !== '0'
   });
-  if (!settings) return res.status(400).json({ error: 'Réglages invalides.' });
-
-  storage.saveSettings(settings);
-  res.json({ ok: true });
+  const base = `${req.protocol}://${req.get('host')}`;
+  const manifestUrl = `${base}/${configStr}/manifest.json`;
+  const stremioLink = manifestUrl.replace(/^https?:\/\//, 'stremio://');
+  res.json({ manifestUrl, stremioLink });
 });
 
 // ---------------------------------------------------------------------------
-// Manifest — URL constante (jamais de config dans l'URL). Les réglages sont lus
-// côté serveur à chaque requête, donc toute modification faite sur /configure est
-// automatiquement reflétée, sans réinstallation.
+// Manifest "nu" (sans config) : indique à Stremio/Nuvio qu'une configuration
+// est nécessaire et redirige automatiquement vers /configure.
 // ---------------------------------------------------------------------------
 function baseManifest(req) {
   const base = `${req.protocol}://${req.get('host')}`;
@@ -84,18 +81,23 @@ function baseManifest(req) {
 }
 
 app.get('/manifest.json', (req, res) => {
-  const settings = storage.getSettings();
-  if (!settings) return res.json(baseManifest(req));
+  res.json(baseManifest(req));
+});
 
-  const band = getAgeBand(settings.age);
-  // Les documentaires ne sont jamais proposés aux Pitchouns (3-5 ans), et sont
-  // désactivables par le parent pour toutes les autres tranches.
-  const showDocumentaries = settings.documentaries && settings.age !== 'petits';
+// ---------------------------------------------------------------------------
+// Manifest configuré (avec clé + âge + options encodés dans l'URL)
+// ---------------------------------------------------------------------------
+app.get('/:config/manifest.json', (req, res) => {
+  const cfg = decodeConfig(req.params.config);
+  if (!cfg) return res.status(400).json(baseManifest(req));
+
+  const band = getAgeBand(cfg.age);
+  const showDocumentaries = cfg.documentaries && cfg.age !== 'petits';
 
   const manifest = {
     ...baseManifest(req),
-    name: `Catalogue Enfants — ${band.label}${settings.noSearch ? ' 🔒' : ''}`,
-    description: settings.noSearch
+    name: `Catalogue Enfants — ${band.label}${cfg.noSearch ? ' 🔒' : ''}`,
+    description: cfg.noSearch
       ? `Films, séries, animés et documentaires pour enfants (${band.range}) — en français, avec les bonnes affiches TMDB. Mode strict : recherche libre désactivée, navigation par catalogues uniquement.`
       : `Films, séries, animés et documentaires pour enfants (${band.range}) — en français, avec les bonnes affiches TMDB.`,
     behaviorHints: { configurable: true, configurationRequired: false },
@@ -110,13 +112,13 @@ app.get('/manifest.json', (req, res) => {
             { name: 'skip', isRequired: false },
             // En mode strict, on ne déclare même pas l'extra "search" : Stremio/Nuvio
             // n'affiche alors aucun champ de recherche pour ce catalogue.
-            ...(settings.noSearch ? [] : [{ name: 'search', isRequired: false }]),
+            ...(cfg.noSearch ? [] : [{ name: 'search', isRequired: false }]),
             { name: 'genre', isRequired: false, options: c.extraGenres.map(g => g.name) },
             { name: 'tri', isRequired: false, options: SORT_OPTIONS.map(s => s.name) }
           ]
         })),
       // "Ma Sélection ⭐" n'apparaît que si le parent a renseigné une liste TMDB perso.
-      ...(settings.customListId
+      ...(cfg.customListId
         ? [{
             id: CUSTOM_LIST_CATALOG.id,
             type: CUSTOM_LIST_CATALOG.type,
@@ -162,14 +164,11 @@ function parseCommaList(str) {
 }
 
 // Nombre de "pages" TMDB différentes sur lesquelles on fait tourner le point de départ
-// de chaque catalogue (voir getRotatedPage ci-dessous) — casse l'effet "toujours les
-// mêmes titres ultra-populaires en premier" (ex. Pokémon qui écrase tout le reste dans
-// les Animés) sans pour autant rendre la pagination incohérente pendant qu'on scrolle.
+// de chaque catalogue — casse l'effet "toujours les mêmes titres ultra-populaires en
+// premier" (ex. Pokémon qui écrase tout le reste dans les Animés) sans rendre la
+// pagination incohérente pendant qu'on scrolle.
 const ROTATION_SPAN = 5;
 
-// Décale le numéro de page selon le jour courant : le catalogue montre une "tranche"
-// différente du classement popularité chaque jour, mais reste stable toute la journée
-// et continue de paginer normalement au scroll (skip croissant).
 function getRotatedPage(skip) {
   const dayIndex = Math.floor(Date.now() / 86400000) % ROTATION_SPAN;
   return Math.floor(skip / 20) + 1 + dayIndex;
@@ -177,8 +176,7 @@ function getRotatedPage(skip) {
 
 // Filet de sécurité textuel, en plus du filtrage par genre/mots-clés : si TMDB a mal
 // classé un titre (genres manquants ou erronés — la base est communautaire), on bloque
-// quand même sur la base du titre lui-même. Volontairement large : mieux vaut un faux
-// positif (un titre légitime écarté) qu'un faux négatif dans une collection enfants.
+// quand même sur la base du titre lui-même.
 const ADULT_TITLE_PATTERNS = [
   /\bsex\w*\b/i, /\bsexe\b/i, /\bporn\w*\b/i, /\bxxx\b/i, /\berotic\w*\b/i,
   /\bérotiq\w*\b/i, /\bnud(e|ity|ité)\b/i, /\bhentai\b/i, /\becchi\b/i, /\bharem\b/i
@@ -195,9 +193,6 @@ function hasAdultTitleTerm(item) {
 // cas de souci avec les paramètres with_genres/without_genres/without_keywords côté
 // API, ou pour les résultats de recherche (qui ne passent PAS par /discover et donc
 // pas par ces paramètres du tout).
-//
-// requiredIds est optionnel (chaîne vide/absente) : le catalogue "Ma Sélection" perso
-// n'en a pas, puisque c'est le parent qui a déjà choisi les titres un par un.
 function postFilterItems(items, catalogConfig, band, baseGenres, excludedIds = []) {
   const excludeIds = parsePipeList(
     catalogConfig.tmdbType === 'movie' ? band.excludeMovieGenres : band.excludeTVGenres
@@ -252,8 +247,8 @@ async function toPreview(apiKey, item, type) {
 // Catalog handler
 // ---------------------------------------------------------------------------
 async function handleCatalog(req, res) {
-  const settings = storage.getSettings();
-  if (!settings) return res.status(400).json({ metas: [] });
+  const cfg = decodeConfig(req.params.config);
+  if (!cfg) return res.status(400).json({ metas: [] });
 
   const { type, id } = req.params;
   const extra = parseExtra(req.params.extra);
@@ -261,47 +256,44 @@ async function handleCatalog(req, res) {
 
   // --- Catalogue "Ma Sélection ⭐" : liste TMDB perso, aucun algorithme -----------
   if (id === CUSTOM_LIST_CATALOG.id && type === CUSTOM_LIST_CATALOG.type) {
-    if (!settings.customListId) return res.json({ metas: [] });
+    if (!cfg.customListId) return res.json({ metas: [] });
     const page = Math.floor(skip / 20) + 1; // pas de rotation ici : sélection déjà manuelle
     let listData;
     try {
-      listData = await tmdb.getCustomList(settings.key, settings.customListId, page);
+      listData = await tmdb.getCustomList(cfg.key, cfg.customListId, page);
     } catch (err) {
       console.error('Erreur liste TMDB perso:', err.message);
       return res.json({ metas: [] });
     }
-    let items = postFilterItems(listData.items || [], CUSTOM_LIST_CATALOG, {}, '', settings.excludedIds);
+    let items = postFilterItems(listData.items || [], CUSTOM_LIST_CATALOG, {}, '', cfg.excludedIds);
     if (items.length) {
-      const blockedSet = await tmdb.resolveBlockedKeywordIdSet(settings.key, BLOCKED_KEYWORD_TERMS);
+      const blockedSet = await tmdb.resolveBlockedKeywordIdSet(cfg.key, BLOCKED_KEYWORD_TERMS);
       if (blockedSet.size) {
         const flags = await mapWithLimit(items, 5, async item => {
-          const kwIds = await tmdb.getItemKeywordIds(settings.key, 'movie', item.id);
+          const kwIds = await tmdb.getItemKeywordIds(cfg.key, 'movie', item.id);
           return kwIds.some(kwId => blockedSet.has(kwId));
         });
         items = items.filter((_, idx) => !flags[idx]);
       }
     }
-    const metas = await mapWithLimit(items.slice(0, 20), 5, item => toPreview(settings.key, item, 'movie'));
+    const metas = await mapWithLimit(items.slice(0, 20), 5, item => toPreview(cfg.key, item, 'movie'));
     return res.json({ metas: metas.filter(Boolean) });
   }
 
   // --- Catalogues standards (Enfants, Animés, Documentaires) ----------------------
   const catalogConfig = CATALOGS.find(c => c.id === id && c.type === type);
   if (!catalogConfig) return res.json({ metas: [] });
-  if (catalogConfig.isDocumentary && (!settings.documentaries || settings.age === 'petits')) {
+  if (catalogConfig.isDocumentary && (!cfg.documentaries || cfg.age === 'petits')) {
     return res.json({ metas: [] }); // désactivé par le parent, ou tranche Pitchouns
   }
 
-  const band = getAgeBand(settings.age);
+  const band = getAgeBand(cfg.age);
   // En mode strict, on ignore volontairement tout paramètre "search", même si
   // quelqu'un le forge à la main dans l'URL : Nuvio ne propose déjà plus de champ de
   // recherche pour ce manifest, ceci est la deuxième barrière côté serveur.
-  const search = settings.noSearch ? undefined : extra.search;
+  const search = cfg.noSearch ? undefined : extra.search;
   const extraGenreValue = genreNameToValue(catalogConfig, extra.genre);
   const sortOption = getSortOption(extra.tri);
-  // Pas de rotation sur la recherche (on veut les résultats les plus pertinents en
-  // premier) ni sur "Mieux notés"/"Nouveautés" (déjà un ordre différent de la
-  // popularité pure, la rotation n'apporte rien) — seulement sur le tri par défaut.
   const page = (search || sortOption.name !== 'Popularité')
     ? Math.floor(skip / 20) + 1
     : getRotatedPage(skip);
@@ -317,16 +309,16 @@ async function handleCatalog(req, res) {
   let tmdbResults;
   let isSearch = false;
   try {
-    const withoutKeywords = await tmdb.resolveBlockedKeywordIds(settings.key, BLOCKED_KEYWORD_TERMS);
+    const withoutKeywords = await tmdb.resolveBlockedKeywordIds(cfg.key, BLOCKED_KEYWORD_TERMS);
 
     if (search) {
       isSearch = true;
       tmdbResults =
         catalogConfig.tmdbType === 'movie'
-          ? await tmdb.searchMovies(settings.key, search, page)
-          : await tmdb.searchTV(settings.key, search, page);
+          ? await tmdb.searchMovies(cfg.key, search, page)
+          : await tmdb.searchTV(cfg.key, search, page);
     } else if (catalogConfig.tmdbType === 'movie') {
-      tmdbResults = await tmdb.discoverMovies(settings.key, {
+      tmdbResults = await tmdb.discoverMovies(cfg.key, {
         genres: baseGenres,
         originCountry: catalogConfig.originCountry,
         page,
@@ -338,7 +330,7 @@ async function handleCatalog(req, res) {
         voteCountGte: sortOption.voteCountGte
       });
     } else {
-      tmdbResults = await tmdb.discoverTV(settings.key, {
+      tmdbResults = await tmdb.discoverTV(cfg.key, {
         genres: baseGenres,
         originCountry: catalogConfig.originCountry,
         page,
@@ -354,17 +346,17 @@ async function handleCatalog(req, res) {
     return res.json({ metas: [] });
   }
 
-  let safeItems = postFilterItems(tmdbResults.results || [], catalogConfig, band, baseGenres, settings.excludedIds);
+  let safeItems = postFilterItems(tmdbResults.results || [], catalogConfig, band, baseGenres, cfg.excludedIds);
 
   // La recherche (/search/movie, /search/tv) ne supporte pas without_keywords côté
   // TMDB (seul /discover le supporte) : un enfant qui tape directement le nom d'un
   // titre problématique pourrait sinon le voir apparaître. On vérifie donc les
   // mots-clés de chaque résultat de recherche individuellement avant affichage.
   if (isSearch && safeItems.length) {
-    const blockedSet = await tmdb.resolveBlockedKeywordIdSet(settings.key, BLOCKED_KEYWORD_TERMS);
+    const blockedSet = await tmdb.resolveBlockedKeywordIdSet(cfg.key, BLOCKED_KEYWORD_TERMS);
     if (blockedSet.size) {
       const flags = await mapWithLimit(safeItems, 5, async item => {
-        const kwIds = await tmdb.getItemKeywordIds(settings.key, catalogConfig.type, item.id);
+        const kwIds = await tmdb.getItemKeywordIds(cfg.key, catalogConfig.type, item.id);
         return kwIds.some(id => blockedSet.has(id));
       });
       safeItems = safeItems.filter((_, idx) => !flags[idx]);
@@ -372,20 +364,20 @@ async function handleCatalog(req, res) {
   }
 
   const items = safeItems.slice(0, 20);
-  const metas = await mapWithLimit(items, 5, item => toPreview(settings.key, item, catalogConfig.type));
+  const metas = await mapWithLimit(items, 5, item => toPreview(cfg.key, item, catalogConfig.type));
 
   res.json({ metas: metas.filter(Boolean) });
 }
 
-app.get('/catalog/:type/:id.json', handleCatalog);
-app.get('/catalog/:type/:id/:extra.json', handleCatalog);
+app.get('/:config/catalog/:type/:id.json', handleCatalog);
+app.get('/:config/catalog/:type/:id/:extra.json', handleCatalog);
 
 // ---------------------------------------------------------------------------
 // Meta handler (fiche détaillée)
 // ---------------------------------------------------------------------------
-app.get('/meta/:type/:id.json', async (req, res) => {
-  const settings = storage.getSettings();
-  if (!settings) return res.status(400).json({ meta: null });
+app.get('/:config/meta/:type/:id.json', async (req, res) => {
+  const cfg = decodeConfig(req.params.config);
+  if (!cfg) return res.status(400).json({ meta: null });
 
   const { type } = req.params;
   const id = req.params.id.replace(/\.json$/, '');
@@ -394,8 +386,8 @@ app.get('/meta/:type/:id.json', async (req, res) => {
 
   try {
     const [details, images] = await Promise.all([
-      type === 'movie' ? tmdb.getMovieDetails(settings.key, tmdbId) : tmdb.getTVDetails(settings.key, tmdbId),
-      tmdb.getBestImages(settings.key, type, tmdbId)
+      type === 'movie' ? tmdb.getMovieDetails(cfg.key, tmdbId) : tmdb.getTVDetails(cfg.key, tmdbId),
+      tmdb.getBestImages(cfg.key, type, tmdbId)
     ]);
 
     const title = type === 'movie' ? details.title : details.name;
@@ -423,7 +415,7 @@ app.get('/meta/:type/:id.json', async (req, res) => {
     if (type === 'series' && details.seasons?.length) {
       const seasons = details.seasons.filter(s => s.season_number !== 0);
       const seasonData = await mapWithLimit(seasons, 3, s =>
-        tmdb.getTVSeason(settings.key, tmdbId, s.season_number).catch(() => null)
+        tmdb.getTVSeason(cfg.key, tmdbId, s.season_number).catch(() => null)
       );
 
       const videos = [];
@@ -454,5 +446,4 @@ app.get('/meta/:type/:id.json', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`✅ Addon "Catalogue Enfants" démarré sur le port ${PORT}`);
   console.log(`   Page de configuration : http://127.0.0.1:${PORT}/configure`);
-  console.log(`   Manifest (URL fixe)  : http://127.0.0.1:${PORT}/manifest.json`);
 });
