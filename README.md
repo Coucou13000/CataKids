@@ -89,7 +89,9 @@ fonctionner tel quel, avec les anciens réglages).
 2. Va dans **Paramètres → API** : https://www.themoviedb.org/settings/api
 3. Demande une clé "Developer" (gratuite), copie la **clé API (v3 auth)**.
 
-## 3. Déployer en ligne (gratuit) — exemple avec Render.com
+## 3. Déployer en ligne (gratuit)
+
+### Option A — Render.com (serveur classique, toujours allumé entre les requêtes)
 
 1. Pousse ce dossier sur un repo GitHub.
 2. Sur https://render.com → New → Web Service → connecte ton repo.
@@ -97,8 +99,35 @@ fonctionner tel quel, avec les anciens réglages).
 4. Une fois déployé, va sur `https://ton-addon.onrender.com/configure` pour générer
    ton lien personnalisé.
 
-D'autres hébergeurs gratuits fonctionnent aussi très bien : Railway, Fly.io,
-Vercel (avec un léger wrapper serverless), ou même un Raspberry Pi / NAS chez toi.
+### Option B — Vercel (serverless)
+
+Le projet est déjà prêt pour Vercel (fichiers `vercel.json` et `api/index.js` inclus) :
+Vercel ne fait pas tourner un serveur en continu comme Render, il exécute l'app à la
+demande sous forme de fonction serverless — plus adapté à un usage occasionnel qu'à
+un service qui doit répondre instantanément 24/7.
+
+1. Pousse ce dossier sur un repo GitHub.
+2. Sur https://vercel.com → **Add New → Project** → importe ton repo.
+3. Vercel détecte automatiquement `vercel.json` et `api/index.js` — aucune config
+   manuelle nécessaire (pas de build command à changer, pas de variable d'env requise
+   puisque la clé TMDB est fournie par chaque lien, pas stockée sur le serveur).
+4. Une fois déployé, va sur `https://ton-addon.vercel.app/configure` pour générer
+   ton lien personnalisé, exactement comme avec Render.
+
+**Différences pratiques à connaître avec Vercel :**
+- Pas de mise en veille après inactivité comme sur Render, mais chaque requête peut
+  déclencher un "cold start" (nouvelle instance de fonction) si aucune requête récente
+  n'a réutilisé une instance déjà chaude — le petit cache mémoire de `tmdb.js` peut
+  donc se vider plus souvent que sur un serveur classique.
+- Le plan gratuit Vercel (Hobby) est nommément réservé à un usage personnel/non
+  commercial dans ses conditions d'utilisation — parfait pour ce projet.
+- Bande passante et temps d'exécution inclus largement suffisants pour un usage
+  familial (catalogues + fiches, pas de streaming vidéo à faire transiter).
+
+### Autres options
+
+Railway, Fly.io, ou même un Raspberry Pi / NAS chez toi fonctionnent aussi très bien
+avec la commande `npm start` classique (comme Render).
 
 Chaque membre de la famille (ou chaque enfant) peut générer **son propre lien**
 avec sa propre tranche d'âge — ils utilisent tous le même serveur déployé, mais
@@ -108,12 +137,17 @@ fonctionnent indépendamment.
 
 ```
 nuvio-kids-tmdb-addon/
-├── server.js         → serveur Express : manifest/catalog/meta + routes de config
-├── tmdb.js            → tous les appels à l'API TMDB (cache mémoire, clé par requête)
-├── catalogs.js         → définition des catalogues + tranches d'âge (genres exclus)
-├── config.js            → encodage/décodage base64url de la config dans l'URL
+├── server.js         → app Express : manifest/catalog/meta + routes de config
+│                        (exportée en module — utilisable en serveur classique OU
+│                         importée comme handler serverless, voir api/index.js)
+├── api/
+│   └── index.js        → point d'entrée serverless pour Vercel (réexporte server.js)
+├── vercel.json           → config de déploiement Vercel (rewrites vers api/index.js)
+├── tmdb.js                → tous les appels à l'API TMDB (cache mémoire, clé par requête)
+├── catalogs.js              → définition des catalogues + tranches d'âge (genres exclus)
+├── config.js                  → encodage/décodage base64url de la config dans l'URL
 ├── public/
-│   ├── configure.html    → page de configuration (clé + âge), style "Okoo"
+│   ├── configure.html          → page de configuration (clé + âge), style "Okoo"
 │   ├── favicon.svg, favicon.ico, favicon-*.png, apple-touch-icon.png
 │   └── icon-192.png, icon-512.png → aussi utilisée comme logo de l'addon dans Nuvio
 ├── package.json

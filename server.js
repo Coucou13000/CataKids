@@ -443,7 +443,14 @@ app.get('/:config/meta/:type/:id.json', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`✅ Addon "Catalogue Enfants" démarré sur le port ${PORT}`);
-  console.log(`   Page de configuration : http://127.0.0.1:${PORT}/configure`);
-});
+// Sur Render/Railway/local : on démarre un vrai serveur qui écoute en continu.
+// Sur Vercel (serverless) : ce fichier est simplement importé comme "handler" par
+// api/index.js, sans jamais appeler listen() — Vercel gère l'écoute lui-même.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`✅ Addon "Catalogue Enfants" démarré sur le port ${PORT}`);
+    console.log(`   Page de configuration : http://127.0.0.1:${PORT}/configure`);
+  });
+}
+
+module.exports = app;

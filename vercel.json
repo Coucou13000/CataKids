@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/configure.html" },
+    { "source": "/configure", "destination": "/configure.html" },
+    { "source": "/:config/configure", "destination": "/configure.html" },
+    { "source": "/api/build-link", "destination": "/api/index" },
+    { "source": "/manifest.json", "destination": "/api/index" },
+    { "source": "/:config/manifest.json", "destination": "/api/index" },
+    { "source": "/:config/catalog/:type/:id.json", "destination": "/api/index" },
+    { "source": "/:config/catalog/:type/:id/:extra.json", "destination": "/api/index" },
+    { "source": "/:config/meta/:type/:id.json", "destination": "/api/index" }
+  ]
+}
