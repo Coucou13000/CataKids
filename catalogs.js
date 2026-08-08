@@ -192,7 +192,19 @@ const AGE_BANDS = {
 // dans une collection "Enfants", même dans "Toute la Famille". Les IDs sont résolus au
 // premier appel via /search/keyword (voir tmdb.js: resolveBlockedKeywordIds) puis mis
 // en cache, car ils sont stables et indépendants de la clé API utilisée.
-const BLOCKED_KEYWORD_TERMS = ['harem', 'ecchi', 'hentai', 'nudity', 'incest', 'erotic'];
+//
+// Deux familles de mots-clés :
+//  - Contenu sexuel : harem, ecchi, hentai, nudité, inceste, érotique.
+//  - Violence extrême/gore : indispensable pour les Animés, où TMDB n'a PAS de genre
+//    "Horreur" côté séries (contrairement aux films) — un exclude_genres ne suffit pas
+//    à écarter un titre très violent tagué juste "Animation, Action, Drame, Science-
+//    Fiction" (ex. L'Attaque des Titans : gore/survie, aucun genre "interdit" chez
+//    TMDB). Ciblé sur des mots-clés précis pour éviter de bannir tout le contenu
+//    d'action légitime (One Piece, Naruto...).
+const BLOCKED_KEYWORD_TERMS = [
+  'harem', 'ecchi', 'hentai', 'nudity', 'incest', 'erotic',
+  'gore', 'graphic violence', 'cannibalism'
+];
 
 function getAgeBand(id) {
   return AGE_BANDS[id] || AGE_BANDS.famille;

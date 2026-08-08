@@ -24,10 +24,19 @@ Chaque tranche d'âge exclut automatiquement certains genres TMDB jugés inadapt
 | 🦁 Les Grands Minots | 10-12 ans | léger |
 | 🌈 Tous les Minots | Tous âges | horreur/thriller exclus seulement |
 
+**🩸 Note sur la violence dans les Animés.** TMDB n'a pas de genre "Horreur" pour les
+séries (contrairement aux films) : un titre très violent mais tagué juste "Animation,
+Action, Drame" (ex. *L'Attaque des Titans*) ne serait pas arrêté par le seul filtrage
+par genre, même en "Grands Minots". D'où l'ajout des mots-clés gore/violence
+graphique/cannibalisme ci-dessus, en complément — mais aucun filtre automatique n'est
+parfait sur un catalogue aussi vaste : la **liste noire personnelle** (options
+avancées de `/configure`) reste le filet de sécurité ultime pour bannir un titre
+précis que tu repères.
+
 **Sécurité du filtrage — 4 couches indépendantes, quelle que soit la tranche :**
 1. **Genre requis (obligatoire, y compris en recherche)** : chaque catalogue exige que le titre porte TOUS les genres qui le définissent. C'est ce qui empêche une recherche texte libre ("sex" par exemple) de faire remonter n'importe quel titre juste parce qu'aucun genre "interdit" ne matchait.
 2. Genres exclus côté TMDB (`without_genres`, logique OU) : horreur, thriller, guerre, crime, mystère…
-3. Mots-clés exclus côté TMDB (`without_keywords` en navigation, vérification titre par titre en recherche) : harem, ecchi, hentai, nudité, inceste, érotique.
+3. Mots-clés exclus côté TMDB (`without_keywords` en navigation, vérification titre par titre en recherche) : harem, ecchi, hentai, nudité, inceste, érotique, **gore, violence graphique, cannibalisme**.
 4. Filtre textuel de secours sur le titre (regex) — au cas où TMDB aurait mal catégorisé un titre (base communautaire, parfois imparfaite).
 
 **🔒 Mode strict** — désactive complètement la recherche libre (recommandé pour les
