@@ -385,14 +385,20 @@ app.get('/:config/meta/:type/:id.json', async (req, res) => {
   const tmdbId = id.replace('tmdb:', '');
 
   try {
-    const [details, images] = await Promise.all([
+    const [details, images, frOverviewFallback, trailer] = await Promise.all([
       type === 'movie' ? tmdb.getMovieDetails(cfg.key, tmdbId) : tmdb.getTVDetails(cfg.key, tmdbId),
-      tmdb.getBestImages(cfg.key, type, tmdbId)
+      tmdb.getBestImages(cfg.key, type, tmdbId),
+      tmdb.getFrenchOverviewFallback(cfg.key, type, tmdbId),
+      tmdb.getBestTrailer(cfg.key, type, tmdbId)
     ]);
 
     const title = type === 'movie' ? details.title : details.name;
     const releaseDate = type === 'movie' ? details.release_date : details.first_air_date;
     const runtime = type === 'movie' ? details.runtime : details.episode_run_time?.[0];
+    // On préfère systématiquement la traduction FR issue de /translations quand elle
+    // existe, même si l'endpoint principal a renvoyé un texte non vide (parfois en
+    // anglais par défaut côté TMDB pour les titres peu traduits) — voir tmdb.js.
+    const overview = frOverviewFallback || details.overview;
 
     const meta = {
       id,
@@ -400,7 +406,7 @@ app.get('/:config/meta/:type/:id.json', async (req, res) => {
       name: title,
       poster: tmdb.posterUrl(images.poster || details.poster_path, 'w780'),
       background: tmdb.backdropUrl(images.backdrop || details.backdrop_path, 'original'),
-      description: details.overview,
+      description: overview,
       releaseInfo: releaseDate ? releaseDate.slice(0, 4) : undefined,
       imdbRating: details.vote_average ? details.vote_average.toFixed(1) : undefined,
       runtime: runtime ? `${runtime} min` : undefined,
@@ -411,6 +417,17 @@ app.get('/:config/meta/:type/:id.json', async (req, res) => {
           ? (details.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.name)
           : undefined
     };
+
+    // Bande-annonce : priorité à la VF si disponible chez TMDB, sinon meilleure
+    // qualité trouvée. On expose les deux champs du standard Stremio pour une
+    // compatibilité maximale selon la version de Nuvio.
+    if (trailer) {
+      meta.trailers = [{ source: trailer.key, type: 'Trailer' }];
+      meta.trailerStreams = [{
+        title: trailer.isFrench ? `${trailer.name} (VF)` : trailer.name,
+        ytId: trailer.key
+      }];
+    }
 
     if (type === 'series' && details.seasons?.length) {
       const seasons = details.seasons.filter(s => s.season_number !== 0);
@@ -433,6 +450,20 @@ app.get('/:config/meta/:type/:id.json', async (req, res) => {
           });
         });
       });
+
+      // Les traductions au niveau épisode sont bien moins complètes que celles des
+      // séries chez TMDB : on vérifie systématiquement une source de secours dédiée
+      // par épisode et on la préfère quand elle existe, même si "overview" n'était
+      // pas vide (TMDB peut renvoyer l'anglais par défaut sans laisser le champ vide).
+      // Mis en cache 6h côté tmdb.js : seul le tout premier chargement d'une série
+      // paie ce coût, les suivants sont quasi instantanés.
+      await mapWithLimit(videos, 5, async video => {
+        const frOverview = await tmdb.getEpisodeFrenchOverviewFallback(
+          cfg.key, tmdbId, video.season, video.episode
+        );
+        if (frOverview) video.overview = frOverview;
+      });
+
       meta.videos = videos;
     }
 

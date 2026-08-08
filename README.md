@@ -51,6 +51,13 @@ départ du classement tourne chaque jour sur 5 pages différentes — ça évite
 "toujours les mêmes titres ultra-populaires" (ex. Pokémon qui écrase tout le reste
 dans les Animés) tout en gardant une pagination cohérente pendant qu'on scrolle.
 
+**🎬 Bande-annonce en VF prioritaire.** La fiche détaillée de chaque titre inclut sa
+bande-annonce quand TMDB en a une, avec priorité à la version française (VF) — puis à
+la meilleure qualité disponible (officielle, plus haute résolution) si aucune VF
+n'existe. **📝 Résumé français renforcé** : en plus de la traduction principale, une
+seconde source TMDB (`/translations`) est vérifiée pour récupérer un résumé français
+que l'endpoint principal aurait manqué — utile surtout pour les séries moins connues.
+
 Cet addon fournit uniquement **catalogue + fiches détaillées** (pas de liens de
 streaming) : il se combine avec tes addons de streaming habituels dans Nuvio,
 exactement comme Cinemeta.
@@ -186,3 +193,14 @@ nuvio-kids-tmdb-addon/
   que tu ne le remplaces pas.
 - Les catalogues "Ma Sélection" perso (via l'API TMDB v3 sans OAuth) ne supportent
   que les films, pas les séries.
+- **Résumé et bande-annonce en français, en meilleur effort seulement.** Toutes les
+  données viennent de TMDB, une base communautaire : certains titres (surtout des
+  séries moins connues) n'ont tout simplement pas de traduction française enregistrée,
+  ou pas de bande-annonce en VF disponible. Dans ces cas, l'addon retombe sur
+  l'anglais plutôt que d'afficher un vide — il n'y a pas de source française à créer
+  quand elle n'existe pas chez TMDB. **Le résumé général d'une série ET le résumé de
+  chaque épisode individuel** ont tous les deux ce mécanisme de secours (vérification
+  d'une source de traduction dédiée en plus de l'endpoint principal) — les épisodes
+  étant nettement moins bien traduits que les séries elles-mêmes chez TMDB, ce
+  correctif ajoute un appel API par épisode au premier chargement d'une série (mis en
+  cache 6h ensuite, donc sans impact sur les chargements suivants).

@@ -171,6 +171,71 @@ async function getTVSeason(apiKey, id, seasonNumber) {
   return tmdbGet(apiKey, `/tv/${id}/season/${seasonNumber}`);
 }
 
+// --- Résumé d'épisode en français fiable (secours via /translations) -------
+// Les traductions au niveau ÉPISODE sont bien moins complètes chez TMDB qu'au
+// niveau série : beaucoup d'épisodes n'ont tout simplement pas de résumé français
+// enregistré, et l'endpoint saison (même en language=fr-FR) peut renvoyer le texte
+// anglais par défaut au lieu de le laisser vide. Comme pour getFrenchOverviewFallback
+// mais au niveau épisode — un appel TMDB dédié par épisode existe pour ça.
+async function getEpisodeFrenchOverviewFallback(apiKey, tvId, seasonNumber, episodeNumber) {
+  try {
+    const data = await tmdbGet(
+      apiKey,
+      `/tv/${tvId}/season/${seasonNumber}/episode/${episodeNumber}/translations`
+    );
+    const fr = (data.translations || []).find(t => t.iso_639_1 === 'fr');
+    return fr?.data?.overview || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// --- Résumé en français fiable (secours via /translations) -----------------
+// TMDB ne garantit pas de traduction française sur l'endpoint principal /movie et
+// /tv : selon les titres, le résumé peut revenir vide, voire dans une autre langue.
+// L'endpoint /translations contient parfois une traduction FR que l'endpoint
+// principal ne remonte pas — on la préfère systématiquement quand elle existe.
+async function getFrenchOverviewFallback(apiKey, type, id) {
+  const path = type === 'movie' ? `/movie/${id}/translations` : `/tv/${id}/translations`;
+  try {
+    const data = await tmdbGet(apiKey, path);
+    const fr = (data.translations || []).find(t => t.iso_639_1 === 'fr');
+    return fr?.data?.overview || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// --- Bande-annonce : priorité VF, puis meilleure qualité disponible --------
+// L'endpoint /videos n'est PAS filtré par le paramètre "language" de la requête
+// principale (contrairement à overview/title) : il faut l'interroger explicitement
+// en fr-FR, puis retomber sur en-US si aucune vidéo française n'existe.
+function pickBestVideo(list) {
+  if (!list || !list.length) return null;
+  const youtube = list.filter(v => v.site === 'YouTube');
+  const trailers = youtube.filter(v => v.type === 'Trailer');
+  const pool = trailers.length ? trailers : youtube; // à défaut de trailer : teaser/clip
+  if (!pool.length) return null;
+  // Priorité : vidéo "officielle" puis plus haute résolution disponible.
+  const sorted = [...pool].sort((a, b) => {
+    if (!!a.official !== !!b.official) return a.official ? -1 : 1;
+    return (b.size || 0) - (a.size || 0);
+  });
+  return sorted[0];
+}
+
+async function getBestTrailer(apiKey, type, id) {
+  const path = type === 'movie' ? `/movie/${id}/videos` : `/tv/${id}/videos`;
+  const [frRes, enRes] = await Promise.all([
+    tmdbGet(apiKey, path, { language: 'fr-FR' }).catch(() => ({ results: [] })),
+    tmdbGet(apiKey, path, { language: 'en-US' }).catch(() => ({ results: [] }))
+  ]);
+  const frBest = pickBestVideo(frRes.results);
+  const best = frBest || pickBestVideo(enRes.results);
+  if (!best) return null;
+  return { key: best.key, name: best.name, isFrench: !!frBest };
+}
+
 // --- Affiches en français (la vraie affiche FR, pas juste celle par défaut) ---
 
 async function getBestImages(apiKey, type, id) {
@@ -210,6 +275,9 @@ module.exports = {
   getMovieDetails,
   getTVDetails,
   getTVSeason,
+  getFrenchOverviewFallback,
+  getEpisodeFrenchOverviewFallback,
+  getBestTrailer,
   getBestImages,
   posterUrl,
   backdropUrl
