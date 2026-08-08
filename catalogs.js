@@ -113,7 +113,7 @@ const CATALOGS = [
 const AGE_BANDS = {
   petits: {
     id: 'petits',
-    label: 'Les Petits',
+    label: 'Les Pitchouns',
     range: '3-5 ans',
     emoji: '🐣',
     color: '#FF6B6B',
@@ -124,7 +124,7 @@ const AGE_BANDS = {
   },
   moyens: {
     id: 'moyens',
-    label: 'Les Moyens',
+    label: 'Les Minots',
     range: '6-9 ans',
     emoji: '🦊',
     color: '#FFA93E',
@@ -135,7 +135,7 @@ const AGE_BANDS = {
   },
   grands: {
     id: 'grands',
-    label: 'Les Grands',
+    label: 'Les Grands Minots',
     range: '10-12 ans',
     emoji: '🦁',
     color: '#4EC9B0',
@@ -146,7 +146,7 @@ const AGE_BANDS = {
   },
   famille: {
     id: 'famille',
-    label: 'Toute la Famille',
+    label: 'Tous les Minots',
     range: 'Tous âges',
     emoji: '🌈',
     color: '#7C6FF0',

@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Collection Enfants — Configuration</title>
+<meta name="theme-color" content="#7C6FF0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -196,7 +202,7 @@
 <header>
   <div class="mascots">🐣 🦊 🦁 🌈</div>
   <h1>Ma Collection Enfants</h1>
-  <p>Configure ton addon Nuvio en 2 minutes : ta clé TMDB, l'âge des enfants, et c'est parti !</p>
+  <p>Configure ton addon Nuvio en 2 minutes : ta clé TMDB, l'âge des minots, et c'est parti !</p>
 </header>
 
 <main>
@@ -223,7 +229,7 @@
 
     <!-- Étape 2 : âge -->
     <div class="card">
-      <div class="step-label"><span class="num">2</span> L'âge des enfants</div>
+      <div class="step-label"><span class="num">2</span> L'âge des minots</div>
       <div class="age-grid" id="ageGrid"></div>
     </div>
 
@@ -305,10 +311,10 @@
 
 <script>
   const AGE_BANDS = [
-    { id: 'petits',  emoji: '🐣', label: 'Les Petits',       range: '3-5 ans',   color: '#FF6B6B', strictByDefault: true },
-    { id: 'moyens',  emoji: '🦊', label: 'Les Moyens',       range: '6-9 ans',   color: '#FFA93E', strictByDefault: true },
-    { id: 'grands',  emoji: '🦁', label: 'Les Grands',       range: '10-12 ans', color: '#4EC9B0', strictByDefault: false },
-    { id: 'famille', emoji: '🌈', label: 'Toute la Famille', range: 'Tous âges', color: '#7C6FF0', strictByDefault: false }
+    { id: 'petits',  emoji: '🐣', label: 'Les Pitchouns',    range: '3-5 ans',   color: '#FF6B6B', strictByDefault: true },
+    { id: 'moyens',  emoji: '🦊', label: 'Les Minots',       range: '6-9 ans',   color: '#FFA93E', strictByDefault: true },
+    { id: 'grands',  emoji: '🦁', label: 'Les Grands Minots', range: '10-12 ans', color: '#4EC9B0', strictByDefault: false },
+    { id: 'famille', emoji: '🌈', label: 'Tous les Minots',  range: 'Tous âges', color: '#7C6FF0', strictByDefault: false }
   ];
 
   const ageGrid = document.getElementById('ageGrid');

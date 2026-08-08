@@ -17,10 +17,10 @@ Chaque tranche d'âge exclut automatiquement certains genres TMDB jugés inadapt
 
 | Tranche | Âge | Filtrage |
 |---|---|---|
-| 🐣 Les Petits | 3-5 ans | le plus strict + tag Famille/Jeunesse obligatoire sur les Animés |
-| 🦊 Les Moyens | 6-9 ans | modéré + tag Famille/Jeunesse obligatoire sur les Animés |
-| 🦁 Les Grands | 10-12 ans | léger |
-| 🌈 Toute la Famille | Tous âges | horreur/thriller exclus seulement |
+| 🐣 Les Pitchouns | 3-5 ans | le plus strict + tag Famille/Jeunesse obligatoire sur les Animés |
+| 🦊 Les Minots | 6-9 ans | modéré + tag Famille/Jeunesse obligatoire sur les Animés |
+| 🦁 Les Grands Minots | 10-12 ans | léger |
+| 🌈 Tous les Minots | Tous âges | horreur/thriller exclus seulement |
 
 **Sécurité du filtrage — 4 couches indépendantes, quelle que soit la tranche :**
 1. **Genre requis (obligatoire, y compris en recherche)** : chaque catalogue exige que le titre porte TOUS les genres qui le définissent (Animation+Famille pour les Films Enfants, Animation+Jeunesse pour les Séries Enfants, Animation seule ou +Famille/Jeunesse pour les Animés selon la tranche). C'est ce qui empêche une recherche texte libre ("sex" par exemple) de faire remonter n'importe quel titre juste parce qu'aucun genre "interdit" ne matchait.
@@ -41,7 +41,7 @@ filtrage ci-dessus, aucun filtre automatique n'est fiable à 100% sur une recher
 libre. Sur la page `/configure`, une 3ème option permet de désactiver entièrement le
 champ de recherche : Nuvio ne le proposera même plus (l'extra `search` n'est pas déclaré
 dans le manifest), et même une URL forgée à la main avec `search=...` est ignorée côté
-serveur (deuxième barrière). Coché par défaut pour Les Petits et Les Moyens, modifiable
+serveur (deuxième barrière). Coché par défaut pour Les Pitchouns et Les Minots, modifiable
 librement. Les enfants ne peuvent alors que parcourir les catalogues déjà filtrés.
 
 **🆕 Trois options supplémentaires (dans "Options avancées" sur `/configure`) :**
@@ -81,7 +81,7 @@ Ouvre la page de configuration : **http://127.0.0.1:7000/configure**
 ## 2. Utiliser la page de configuration
 
 1. Colle une clé TMDB (gratuite, voir ci-dessous) — elle est vérifiée en direct.
-2. Choisis la tranche d'âge des enfants (Petits / Moyens / Grands / Toute la famille).
+2. Choisis la tranche d'âge des minots (Pitchouns / Minots / Grands Minots / Tous les Minots).
 3. Clique sur **"Créer ma collection"** → un lien d'installation personnalisé est généré.
 4. Clique sur **"Installer dans Nuvio / Stremio"**, ou copie le lien du manifest et
    colle-le dans Nuvio → Addons → "Ajouter un addon via URL".
@@ -115,10 +115,15 @@ avec sa propre tranche d'âge — ils utilisent tous le même serveur déployé.
 nuvio-kids-tmdb-addon/
 ├── server.js         → serveur Express : manifest/catalog/meta + routes de config
 ├── tmdb.js            → tous les appels à l'API TMDB (cache mémoire, clé par requête)
-├── catalogs.js         → définition des 4 catalogues + tranches d'âge (genres exclus)
+├── catalogs.js         → définition des catalogues + tranches d'âge (genres exclus)
 ├── config.js            → encodage/décodage base64url de la config dans l'URL
 ├── public/
-│   └── configure.html    → page de configuration (clé + âge), style "Okoo"
+│   ├── configure.html    → page de configuration (clé + âge), style "Okoo"
+│   ├── favicon.svg        → favicon (poussin 🐤, dessiné en formes vectorielles)
+│   ├── favicon.ico         → favicon multi-résolution (compatibilité navigateurs anciens)
+│   ├── favicon-16x16.png, favicon-32x32.png
+│   ├── apple-touch-icon.png  → icône iOS "ajouter à l'écran d'accueil"
+│   └── icon-192.png, icon-512.png → aussi utilisée comme logo de l'addon dans Nuvio/Stremio
 ├── package.json
 └── README.md
 ```

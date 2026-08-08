@@ -53,14 +53,15 @@ app.get('/api/build-link', (req, res) => {
 // Manifest "nu" (sans config) : indique à Stremio/Nuvio qu'une configuration
 // est nécessaire et redirige automatiquement vers /configure.
 // ---------------------------------------------------------------------------
-function baseManifest() {
+function baseManifest(req) {
+  const base = `${req.protocol}://${req.get('host')}`;
   return {
     id: 'org.nuvio.collection.enfants.tmdb',
     version: '1.1.0',
     name: 'Collection Enfants (TMDB)',
     description:
       "Films, séries et animés pour enfants — catalogues et fiches en français, filtrés selon l'âge, affiches TMDB de qualité.",
-    logo: 'https://image.tmdb.org/t/p/w200/wwemzKWzjKYJFfCeiB57q3r4Bcm.png',
+    logo: `${base}/icon-512.png`,
     resources: ['catalog', 'meta'],
     types: ['movie', 'series'],
     idPrefixes: ['tmdb:'],
@@ -70,7 +71,7 @@ function baseManifest() {
 }
 
 app.get('/manifest.json', (req, res) => {
-  res.json(baseManifest());
+  res.json(baseManifest(req));
 });
 
 // ---------------------------------------------------------------------------
@@ -78,12 +79,12 @@ app.get('/manifest.json', (req, res) => {
 // ---------------------------------------------------------------------------
 app.get('/:config/manifest.json', (req, res) => {
   const cfg = decodeConfig(req.params.config);
-  if (!cfg) return res.status(400).json(baseManifest());
+  if (!cfg) return res.status(400).json(baseManifest(req));
 
   const band = getAgeBand(cfg.age);
 
   const manifest = {
-    ...baseManifest(),
+    ...baseManifest(req),
     name: `Collection Enfants (TMDB) — ${band.label}${cfg.noSearch ? ' 🔒' : ''}`,
     description: cfg.noSearch
       ? `Films, séries et animés pour enfants (${band.range}) — en français, avec les bonnes affiches TMDB. Mode strict : recherche libre désactivée, navigation par catalogues uniquement.`
