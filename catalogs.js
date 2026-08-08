@@ -56,9 +56,12 @@ const CUSTOM_LIST_CATALOG = {
 
 const CATALOGS = [
   {
+    // Nom volontairement court : Nuvio ajoute déjà lui-même le suffixe " - Films" /
+    // " - Séries" selon le type. Un nom "Films pour Enfants" donnerait donc l'affichage
+    // redondant "Films pour Enfants - Films" — d'où le renommage en simplement "Enfants".
     id: 'tmdb-kids-films',
     type: 'movie',
-    name: 'Films pour Enfants',
+    name: 'Enfants',
     tmdbType: 'movie',
     genres: '16,10751',
     originCountry: undefined,
@@ -68,7 +71,7 @@ const CATALOGS = [
   {
     id: 'tmdb-kids-series',
     type: 'series',
-    name: 'Séries pour Enfants',
+    name: 'Enfants',
     tmdbType: 'tv',
     genres: '16,10762',
     originCountry: undefined,
@@ -78,7 +81,7 @@ const CATALOGS = [
   {
     id: 'tmdb-kids-anime-films',
     type: 'movie',
-    name: "Films d'Animés",
+    name: 'Animés',
     tmdbType: 'movie',
     genres: '16',
     originCountry: 'JP',
@@ -90,13 +93,40 @@ const CATALOGS = [
   {
     id: 'tmdb-kids-anime-series',
     type: 'series',
-    name: 'Séries Animés',
+    name: 'Animés',
     tmdbType: 'tv',
     genres: '16',
     originCountry: 'JP',
     isAnime: true,
     strictExtraGenre: '10762', // Kids
     extraGenres: EXTRA_GENRE_TV
+  },
+  {
+    // Documentaires : genre TMDB 99, aucune tranche d'âge stricte requise (les
+    // documentaires ne portent quasiment jamais le tag Famille/Jeunesse chez TMDB,
+    // l'exiger viderait le catalogue). Réservé aux tranches Minots et plus — jamais
+    // proposé aux Pitchouns (3-5 ans), voir la logique de manifest dans server.js.
+    // Désactivable par le parent sur la page de configuration.
+    id: 'tmdb-kids-documentaires-films',
+    type: 'movie',
+    name: 'Documentaires',
+    tmdbType: 'movie',
+    genres: '99',
+    originCountry: undefined,
+    isAnime: false,
+    isDocumentary: true,
+    extraGenres: [{ name: 'Tous', value: '' }]
+  },
+  {
+    id: 'tmdb-kids-documentaires-series',
+    type: 'series',
+    name: 'Documentaires',
+    tmdbType: 'tv',
+    genres: '99',
+    originCountry: undefined,
+    isAnime: false,
+    isDocumentary: true,
+    extraGenres: [{ name: 'Tous', value: '' }]
   }
 ];
 
